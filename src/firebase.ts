@@ -22,6 +22,9 @@ import {
   deleteDoc,
   getDoc,
   onSnapshot,
+  query,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from './firebase-applet-config.json';
 
@@ -74,24 +77,52 @@ export const db = database;
 export const auth = firebaseAuth;
 export const isCloudSyncEnabled = isRealFirebase && !!db;
 
+const OPERATION_LABELS: Record<OperationType, string> = {
+  [OperationType.CREATE]: 'save',
+  [OperationType.UPDATE]: 'update',
+  [OperationType.DELETE]: 'delete',
+  [OperationType.LIST]: 'load',
+  [OperationType.GET]: 'load',
+  [OperationType.WRITE]: 'save',
+};
+
+/**
+ * Log the full diagnostic for a Firestore failure and return a sentence that is
+ * safe to show a user.
+ *
+ * This deliberately does not throw: it is also used as an `onSnapshot` error
+ * callback, where throwing escapes into Firebase's listener and takes down the
+ * subscription instead of surfacing anything.
+ */
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
+): string {
+  const message = error instanceof Error ? error.message : String(error);
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: message,
     authInfo: {
-      userId: auth?.currentUser?.uid || 'mock-user',
-      email: auth?.currentUser?.email || 'mock-email@example.com',
-      emailVerified: auth?.currentUser?.emailVerified || false,
-      isAnonymous: auth?.currentUser?.isAnonymous || false,
+      userId: auth?.currentUser?.uid ?? null,
+      email: auth?.currentUser?.email ?? null,
+      emailVerified: auth?.currentUser?.emailVerified ?? null,
+      isAnonymous: auth?.currentUser?.isAnonymous ?? null,
     },
     operationType,
     path,
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+
+  const what = path ? path.split('/')[0] : 'your data';
+  const action = OPERATION_LABELS[operationType] || 'sync';
+
+  if (/permission|insufficient/i.test(message)) {
+    return `Could not ${action} ${what} — the server rejected the request. Sign out and back in, or check your Firestore rules.`;
+  }
+  if (/offline|network|unavailable/i.test(message)) {
+    return `Could not ${action} ${what} — you appear to be offline. Changes will retry when the connection is back.`;
+  }
+  return `Could not ${action} ${what}: ${message}`;
 }
 
 export async function testConnection() {
@@ -125,5 +156,8 @@ export {
   doc,
   getDoc,
   onSnapshot,
+  query,
+  where,
+  writeBatch,
 };
 export type { FirebaseUser };

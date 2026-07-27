@@ -2,10 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Deny Policy
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    // Anything without an explicit `allow` below is denied by default.
+    //
+    // There is deliberately no `match /{document=**} { allow read, write: if false }`
+    // catch-all here: Firestore grants access when *any* matching rule allows it,
+    // so such a block denies nothing and only reads as protection that isn't there.
+    //
+    // Reads are per-document owner checks, which means clients must query with
+    // `where('userId', '==', request.auth.uid)` — an unscoped collection listen
+    // cannot be proven safe and is rejected.
 
     // --- Global Helpers ---
     function isSignedIn() {

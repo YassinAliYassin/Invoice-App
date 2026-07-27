@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Invoice, Quotation, Client, CURRENCY_SYMBOLS, CurrencyCode } from '../types';
-import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
+import { Download, X, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
 import { useBusiness } from '../context/BusinessContext';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { sendBusinessEmail } from '../utils/email-service';
 
 interface DocumentTemplatesProps {
@@ -50,6 +48,13 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     if (!element) return;
 
     try {
+      // jspdf + html2canvas are ~600 kB; loading them only when someone
+      // actually exports keeps them out of the initial bundle.
+      const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+        import('jspdf'),
+        import('html2canvas'),
+      ]);
+
       const canvas = await html2canvas(element, {
         scale: 2, // Higher quality
         useCORS: true,

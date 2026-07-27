@@ -30,6 +30,8 @@ import {
   deleteDoc,
   doc,
   onSnapshot,
+  query,
+  where,
 } from '../firebase';
 import {
   getLocalSession,
@@ -38,6 +40,14 @@ import {
   localSignOut,
   AuthSessionUser,
 } from '../utils/localAuth';
+import {
+  calculateTotals,
+  nextDocumentNumber,
+  paymentsForInvoice,
+  resolveInvoiceStatus,
+  roundMoney,
+  todayIso,
+} from '../utils/calc';
 
 export type AppUser = FirebaseUser | AuthSessionUser | null;
 
@@ -127,6 +137,11 @@ interface BusinessContextType {
   // Payment actions
   recordPayment: (payment: Omit<Payment, 'userId' | 'createdAt'>) => Promise<void>;
   removePayment: (id: string) => Promise<void>;
+
+  /** Next unused number in the `INV-0001` series. */
+  nextInvoiceNumber: () => string;
+  /** Next unused number in the `QT-0001` series. */
+  nextQuotationNumber: () => string;
 
   // Settings action
   saveSettings: (
@@ -342,65 +357,43 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       );
 
-      const unsubClients = onSnapshot(
-        collection(db, 'clients'),
-        (snap) => {
-          setClients(
-            snap.docs.map((d) => d.data() as Client).filter((c) => c.userId === uid)
-          );
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'clients')
-      );
+      /**
+       * Every collection is queried with `where('userId', '==', uid)`.
+       * The security rules only grant reads on documents the caller owns, and
+       * Firestore rejects a listen it cannot prove is limited to those — an
+       * unscoped `collection(...)` listen fails with permission-denied (and,
+       * where it did succeed, billed a read for every other tenant's document).
+       */
+      const ownedBy = (name: string) =>
+        query(collection(db!, name), where('userId', '==', uid));
 
-      const unsubInventory = onSnapshot(
-        collection(db, 'inventory'),
-        (snap) => {
-          setInventory(
-            snap.docs
-              .map((d) => d.data() as InventoryItem)
-              .filter((i) => i.userId === uid)
-          );
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'inventory')
-      );
+      const subscribe = <T,>(
+        name: string,
+        apply: (rows: T[]) => void,
+        onFirstResult?: () => void
+      ) =>
+        onSnapshot(
+          ownedBy(name),
+          (snap) => {
+            apply(snap.docs.map((d) => d.data() as T));
+            onFirstResult?.();
+          },
+          (err) => {
+            setErrorLog(handleFirestoreError(err, OperationType.LIST, name));
+            // Never leave the app on a spinner because one listener failed.
+            setIsSyncing(false);
+            setLoading(false);
+          }
+        );
 
-      const unsubInvoices = onSnapshot(
-        collection(db, 'invoices'),
-        (snap) => {
-          setInvoices(
-            snap.docs
-              .map((d) => d.data() as Invoice)
-              .filter((i) => i.userId === uid)
-          );
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'invoices')
-      );
-
-      const unsubQuotations = onSnapshot(
-        collection(db, 'quotations'),
-        (snap) => {
-          setQuotations(
-            snap.docs
-              .map((d) => d.data() as Quotation)
-              .filter((q) => q.userId === uid)
-          );
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'quotations')
-      );
-
-      const unsubPayments = onSnapshot(
-        collection(db, 'payments'),
-        (snap) => {
-          setPayments(
-            snap.docs
-              .map((d) => d.data() as Payment)
-              .filter((p) => p.userId === uid)
-          );
-          setIsSyncing(false);
-          setLoading(false);
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'payments')
-      );
+      const unsubClients = subscribe<Client>('clients', setClients);
+      const unsubInventory = subscribe<InventoryItem>('inventory', setInventory);
+      const unsubInvoices = subscribe<Invoice>('invoices', setInvoices);
+      const unsubQuotations = subscribe<Quotation>('quotations', setQuotations);
+      const unsubPayments = subscribe<Payment>('payments', setPayments, () => {
+        setIsSyncing(false);
+        setLoading(false);
+      });
 
       return () => {
         unsubSettings();
@@ -430,7 +423,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     );
 
     // Auto-flag overdue invoices (sent past due date)
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayIso();
     const flaggedInvoices = (localInvoices as Invoice[]).map((inv) => {
       if (inv.status === 'sent' && inv.dueDate < today) {
         return { ...inv, status: 'overdue' as const, updatedAt: new Date().toISOString() };
@@ -455,21 +448,26 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Persist overdue status for cloud invoices (sent past due)
   useEffect(() => {
-    if (!user || !isCloudSyncEnabled || !db || loading) return;
-    const today = new Date().toISOString().split('T')[0];
+    const firestore = db;
+    // Local-mode users are flagged when their data loads; writing their invoices
+    // to Firestore here would only earn a permission error.
+    if (!user || !isCloudSyncEnabled || !firestore || loading) return;
+    if (isLocalUser(user) || forceLocalAuth) return;
+
+    const today = todayIso();
     const needsOverdue = invoices.filter(
       (inv) => inv.status === 'sent' && inv.dueDate < today
     );
     if (needsOverdue.length === 0) return;
     needsOverdue.forEach((inv) => {
-      updateDoc(doc(db, 'invoices', inv.id), {
+      updateDoc(doc(firestore, 'invoices', inv.id), {
         status: 'overdue',
         updatedAt: new Date().toISOString(),
       }).catch(() => {
         /* non-fatal */
       });
     });
-  }, [user, loading, invoices, isCloudSyncEnabled]);
+  }, [user, loading, invoices, forceLocalAuth]);
 
   // --- Auth functions ---
   const signUpWithEmail = async (
@@ -637,9 +635,6 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const usingCloudData =
-    isCloudSyncEnabled && !!db && !!user && !isLocalUser(user) && !forceLocalAuth;
-
   // --- Client actions ---
   const saveClient = async (clientData: Omit<Client, 'userId' | 'createdAt'>) => {
     const uid = user?.uid || 'local-user';
@@ -654,7 +649,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await setDoc(doc(db, 'clients', entireClient.id), entireClient);
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `clients/${entireClient.id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `clients/${entireClient.id}`));
       }
     } else {
       setClients((prev) => {
@@ -671,7 +666,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await deleteDoc(doc(db, 'clients', id));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `clients/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.DELETE, `clients/${id}`));
       }
     } else {
       const updated = clients.filter((c) => c.id !== id);
@@ -698,7 +693,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await setDoc(doc(db, 'inventory', entireItem.id), entireItem);
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `inventory/${entireItem.id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `inventory/${entireItem.id}`));
       }
     } else {
       setInventory((prev) => {
@@ -715,7 +710,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await deleteDoc(doc(db, 'inventory', id));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `inventory/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.DELETE, `inventory/${id}`));
       }
     } else {
       const updated = inventory.filter((i) => i.id !== id);
@@ -724,31 +719,72 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const adjustStock = async (id: string, newQty: number) => {
+  /**
+   * Apply several stock movements at once.
+   *
+   * Applying them one at a time went through `adjustStock`, which each time
+   * recomputed from the `inventory` array captured in the current render — so an
+   * invoice touching two stocked items only ever persisted the last movement.
+   * Local mode now folds every movement into one state update; cloud mode writes
+   * one doc per item, which is already independent.
+   */
+  const applyStockDeltas = async (deltas: Map<string, number>) => {
     const uid = user?.uid || 'local-user';
-    const targetItem = inventory.find((i) => i.id === id);
-    if (!targetItem) return;
+    const movements = Array.from(deltas.entries()).filter(([, delta]) => delta !== 0);
+    if (movements.length === 0) return;
 
-    const updatedItem = {
-      ...targetItem,
-      quantity: Math.max(0, newQty),
-      updatedAt: new Date().toISOString(),
+    const timestamp = new Date().toISOString();
+    const nextQuantity = (id: string, delta: number, current: InventoryItem[]) => {
+      const item = current.find((i) => i.id === id);
+      return item ? Math.max(0, item.quantity + delta) : null;
     };
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
-      try {
-        await updateDoc(doc(db, 'inventory', id), {
-          quantity: updatedItem.quantity,
-          updatedAt: updatedItem.updatedAt,
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `inventory/${id}`);
-      }
-    } else {
-      const updated = inventory.map((i) => (i.id === id ? updatedItem : i));
-      setInventory(updated);
-      setLocalStorageItem(`inventory_${uid}`, updated);
+      await Promise.all(
+        movements.map(async ([id, delta]) => {
+          const quantity = nextQuantity(id, delta, inventory);
+          if (quantity === null) return;
+          try {
+            await updateDoc(doc(db!, 'inventory', id), { quantity, updatedAt: timestamp });
+          } catch (err) {
+            setErrorLog(handleFirestoreError(err, OperationType.WRITE, `inventory/${id}`));
+          }
+        })
+      );
+      return;
     }
+
+    setInventory((prev) => {
+      const updated = prev.map((item) => {
+        const delta = deltas.get(item.id);
+        if (!delta) return item;
+        return {
+          ...item,
+          quantity: Math.max(0, item.quantity + delta),
+          updatedAt: timestamp,
+        };
+      });
+      setLocalStorageItem(`inventory_${uid}`, updated);
+      return updated;
+    });
+  };
+
+  const adjustStock = async (id: string, newQty: number) => {
+    const targetItem = inventory.find((i) => i.id === id);
+    if (!targetItem) return;
+    await applyStockDeltas(new Map([[id, Math.max(0, newQty) - targetItem.quantity]]));
+  };
+
+  /** Units of each stocked item consumed by a document's line items, keyed by inventory id. */
+  const stockUsage = (items: Invoice['items']): Map<string, number> => {
+    const usage = new Map<string, number>();
+    items.forEach((item) => {
+      if (!item.sku) return;
+      const stocked = inventory.find((i) => i.sku === item.sku);
+      if (!stocked) return;
+      usage.set(stocked.id, (usage.get(stocked.id) || 0) + (Number(item.quantity) || 0));
+    });
+    return usage;
   };
 
   // --- Invoice actions ---
@@ -758,41 +794,35 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const uid = user?.uid || 'local-user';
     const timestamp = new Date().toISOString();
     const existingIndex = invoices.findIndex((i) => i.id === invoiceData.id);
+    const existing = existingIndex > -1 ? invoices[existingIndex] : null;
 
-    let subtotal = 0;
-    let taxAmount = 0;
-    invoiceData.items.forEach((item) => {
-      const itemSub = item.quantity * item.price;
-      subtotal += itemSub;
-      taxAmount += itemSub * (item.taxRate / 100);
-    });
+    const { subtotal, taxAmount, total } = calculateTotals(invoiceData.items);
 
     const entireInvoice: Invoice = {
       ...invoiceData,
       subtotal,
       taxAmount,
-      total: subtotal + taxAmount,
+      total,
       userId: uid,
-      createdAt: existingIndex > -1 ? invoices[existingIndex].createdAt : timestamp,
+      createdAt: existing ? existing.createdAt : timestamp,
       updatedAt: timestamp,
     };
 
-    if (existingIndex === -1) {
-      entireInvoice.items.forEach((item) => {
-        if (item.sku) {
-          const inv = inventory.find((i) => i.sku === item.sku);
-          if (inv) {
-            adjustStock(inv.id, inv.quantity - item.quantity);
-          }
-        }
-      });
-    }
+    // Stock follows the *change* in what the invoice asks for, so editing an
+    // invoice no longer leaves the earlier quantities deducted forever.
+    const before = existing ? stockUsage(existing.items) : new Map<string, number>();
+    const after = stockUsage(entireInvoice.items);
+    const deltas = new Map<string, number>();
+    new Set([...before.keys(), ...after.keys()]).forEach((id) => {
+      deltas.set(id, (before.get(id) || 0) - (after.get(id) || 0));
+    });
+    await applyStockDeltas(deltas);
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
       try {
         await setDoc(doc(db, 'invoices', entireInvoice.id), entireInvoice);
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `invoices/${entireInvoice.id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `invoices/${entireInvoice.id}`));
       }
     } else {
       setInvoices((prev) => {
@@ -805,11 +835,18 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeInvoice = async (id: string) => {
     const uid = user?.uid || 'local-user';
+
+    // Put the units back — a deleted invoice never shipped.
+    const deleted = invoices.find((i) => i.id === id);
+    if (deleted) {
+      await applyStockDeltas(stockUsage(deleted.items));
+    }
+
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
       try {
         await deleteDoc(doc(db, 'invoices', id));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `invoices/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.DELETE, `invoices/${id}`));
       }
     } else {
       const updated = invoices.filter((i) => i.id !== id);
@@ -830,7 +867,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
           updatedAt: new Date().toISOString(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `invoices/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `invoices/${id}`));
       }
     } else {
       const updated = invoices.map((i) =>
@@ -849,19 +886,13 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const timestamp = new Date().toISOString();
     const existingIndex = quotations.findIndex((q) => q.id === quotationData.id);
 
-    let subtotal = 0;
-    let taxAmount = 0;
-    quotationData.items.forEach((item) => {
-      const itemSub = item.quantity * item.price;
-      subtotal += itemSub;
-      taxAmount += itemSub * (item.taxRate / 100);
-    });
+    const { subtotal, taxAmount, total } = calculateTotals(quotationData.items);
 
     const entireQuotation: Quotation = {
       ...quotationData,
       subtotal,
       taxAmount,
-      total: subtotal + taxAmount,
+      total,
       userId: uid,
       createdAt:
         existingIndex > -1 ? quotations[existingIndex].createdAt : timestamp,
@@ -872,10 +903,12 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await setDoc(doc(db, 'quotations', entireQuotation.id), entireQuotation);
       } catch (err) {
-        handleFirestoreError(
-          err,
-          OperationType.WRITE,
-          `quotations/${entireQuotation.id}`
+        setErrorLog(
+          handleFirestoreError(
+            err,
+            OperationType.WRITE,
+            `quotations/${entireQuotation.id}`
+          )
         );
       }
     } else {
@@ -896,7 +929,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await deleteDoc(doc(db, 'quotations', id));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `quotations/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.DELETE, `quotations/${id}`));
       }
     } else {
       const updated = quotations.filter((q) => q.id !== id);
@@ -920,7 +953,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
           updatedAt: new Date().toISOString(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `quotations/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `quotations/${id}`));
       }
     } else {
       const updated = quotations.map((q) =>
@@ -931,20 +964,24 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const nextInvoiceNumber = () =>
+    nextDocumentNumber('INV', invoices.map((i) => i.invoiceNumber));
+
+  const nextQuotationNumber = () =>
+    nextDocumentNumber('QT', quotations.map((q) => q.quotationNumber));
+
   const convertQuoteToInvoice = async (quoteId: string) => {
     const quote = quotations.find((q) => q.id === quoteId);
     if (!quote) return;
 
     const newInvoice: Omit<Invoice, 'userId' | 'createdAt' | 'updatedAt'> = {
       id: 'inv_' + Date.now().toString(),
-      invoiceNumber: 'INV-' + Date.now().toString().slice(-6),
+      invoiceNumber: nextInvoiceNumber(),
       clientId: quote.clientId,
       clientName: quote.clientName,
       clientEmail: quote.clientEmail,
-      issueDate: new Date().toISOString().split('T')[0],
-      dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split('T')[0],
+      issueDate: todayIso(),
+      dueDate: todayIso(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)),
       items: quote.items,
       subtotal: quote.subtotal,
       taxAmount: quote.taxAmount,
@@ -973,13 +1010,13 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const invoice = invoices.find((i) => i.id === paymentData.invoiceId);
     if (invoice) {
-      const totalInvoicePayments =
-        payments
-          .filter((p) => p.invoiceId === paymentData.invoiceId && p.id !== paymentData.id)
-          .reduce((sum, p) => sum + p.amount, 0) + paymentData.amount;
-
-      if (totalInvoicePayments >= invoice.total) {
-        await updateInvoiceStatus(paymentData.invoiceId, 'paid');
+      const paidTotal = roundMoney(
+        paymentsForInvoice(payments, invoice.id, paymentData.id) +
+          (Number(paymentData.amount) || 0)
+      );
+      const status = resolveInvoiceStatus(invoice, paidTotal);
+      if (status !== invoice.status) {
+        await updateInvoiceStatus(invoice.id, status);
       }
     }
 
@@ -987,7 +1024,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await setDoc(doc(db, 'payments', entirePayment.id), entirePayment);
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `payments/${entirePayment.id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `payments/${entirePayment.id}`));
       }
     } else {
       setPayments((prev) => {
@@ -1004,8 +1041,15 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const targetPayment = payments.find((p) => p.id === id);
     if (targetPayment) {
       const invoice = invoices.find((i) => i.id === targetPayment.invoiceId);
-      if (invoice && invoice.status === 'paid') {
-        await updateInvoiceStatus(invoice.id, 'sent');
+      if (invoice) {
+        // Re-derive from what is left. Reverting straight to 'sent' marked an
+        // invoice unpaid even when the remaining payments still covered it, and
+        // lost the overdue flag when it did not.
+        const paidTotal = paymentsForInvoice(payments, invoice.id, id);
+        const status = resolveInvoiceStatus(invoice, paidTotal);
+        if (status !== invoice.status) {
+          await updateInvoiceStatus(invoice.id, status);
+        }
       }
     }
 
@@ -1013,7 +1057,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await deleteDoc(doc(db, 'payments', id));
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `payments/${id}`);
+        setErrorLog(handleFirestoreError(err, OperationType.DELETE, `payments/${id}`));
       }
     } else {
       const updated = payments.filter((p) => p.id !== id);
@@ -1037,7 +1081,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await setDoc(doc(db, 'settings', uid), entireSettings);
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `settings/${uid}`);
+        setErrorLog(handleFirestoreError(err, OperationType.WRITE, `settings/${uid}`));
       }
     } else {
       setSettings(entireSettings);
@@ -1088,6 +1132,8 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         convertQuoteToInvoice,
         recordPayment,
         removePayment,
+        nextInvoiceNumber,
+        nextQuotationNumber,
         saveSettings,
         convertCurrency,
       }}

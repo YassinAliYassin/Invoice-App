@@ -9,6 +9,7 @@ import {
   isEmailConfigured,
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
+import { calculateTotals } from '../utils/calc';
 
 export const InvoiceModule: React.FC = () => {
   const {
@@ -20,7 +21,8 @@ export const InvoiceModule: React.FC = () => {
     updateInvoiceStatus,
     recordPayment,
     payments,
-    settings
+    settings,
+    nextInvoiceNumber,
   } = useBusiness();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,7 +33,7 @@ export const InvoiceModule: React.FC = () => {
 
   // Form states
   const [clientId, setClientId] = useState('');
-  const [invoiceNumber, setInvoiceNumber] = useState('INV-' + Date.now().toString().slice(-5));
+  const [invoiceNumber, setInvoiceNumber] = useState(() => nextInvoiceNumber());
   const [issueDate, setIssueDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]); // 15 Days
   const [currency, setCurrency] = useState<CurrencyCode>(settings.defaultCurrency as CurrencyCode || 'USD');
@@ -105,7 +107,7 @@ export const InvoiceModule: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setClientId('');
-    setInvoiceNumber('INV-' + Date.now().toString().slice(-5));
+    setInvoiceNumber(nextInvoiceNumber());
     setIssueDate(new Date().toISOString().split('T')[0]);
     setDueDate(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
@@ -160,13 +162,7 @@ export const InvoiceModule: React.FC = () => {
     }
 
     try {
-      let subtotal = 0;
-      let taxAmount = 0;
-      validatedItems.forEach(item => {
-        const itemSub = item.quantity * item.price;
-        subtotal += itemSub;
-        taxAmount += itemSub * (item.taxRate / 100);
-      });
+      const { subtotal, taxAmount, total } = calculateTotals(validatedItems);
 
       const existing = editingId ? invoices.find((i) => i.id === editingId) : null;
 
@@ -181,7 +177,7 @@ export const InvoiceModule: React.FC = () => {
         items: validatedItems,
         subtotal,
         taxAmount,
-        total: subtotal + taxAmount,
+        total,
         currency,
         status: (existing?.status || 'draft') as Invoice['status'],
         notes
@@ -199,7 +195,7 @@ export const InvoiceModule: React.FC = () => {
     const copy: Omit<Invoice, 'userId' | 'createdAt' | 'updatedAt'> = {
       ...inv,
       id: 'inv_' + Date.now().toString(),
-      invoiceNumber: 'INV-' + Date.now().toString().slice(-6),
+      invoiceNumber: nextInvoiceNumber(),
       issueDate: new Date().toISOString().split('T')[0],
       dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       status: 'draft',

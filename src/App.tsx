@@ -28,7 +28,6 @@ import {
   Cloud,
   HardDrive,
   Sparkles,
-  Bell,
 } from 'lucide-react';
 
 const LoadingScreen: React.FC = () => (

@@ -1,6 +1,9 @@
 /**
  * Local multi-user auth for offline / non-Firebase mode.
- * Passwords are stored as SHA-256 hashes (browser Web Crypto).
+ *
+ * Passwords are stored as salted PBKDF2-SHA256 hashes (browser Web Crypto).
+ * Accounts created before this change hold a bare SHA-256 digest; those still
+ * verify and are re-hashed to PBKDF2 on the next successful sign-in.
  */
 
 export interface LocalUser {
@@ -28,12 +31,87 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const data = new TextEncoder().encode(password);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
+const PBKDF2_ITERATIONS = 210_000;
+const PBKDF2_KEY_BITS = 256;
+
+function toHex(buffer: ArrayBuffer | Uint8Array): string {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+function fromHex(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+/** Length-independent comparison so a wrong password leaks no timing signal. */
+function constantTimeEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/** Legacy format: a bare SHA-256 hex digest, no salt, one round. */
+async function legacyHash(password: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(password)
+  );
+  return toHex(digest);
+}
+
+async function derive(password: string, salt: Uint8Array, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations },
+    key,
+    PBKDF2_KEY_BITS
+  );
+  return toHex(bits);
+}
+
+/** Hash a password for storage: `pbkdf2$<iterations>$<saltHex>$<hashHex>`. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derive(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(salt)}$${hash}`;
+}
+
+/** Verify against either the PBKDF2 format or a legacy SHA-256 digest. */
+export async function verifyPassword(
+  password: string,
+  stored: string
+): Promise<{ valid: boolean; needsRehash: boolean }> {
+  if (stored.startsWith('pbkdf2$')) {
+    const [, iterationsRaw, saltHex, hashHex] = stored.split('$');
+    const iterations = parseInt(iterationsRaw, 10);
+    if (!Number.isFinite(iterations) || !saltHex || !hashHex) {
+      return { valid: false, needsRehash: false };
+    }
+    const candidate = await derive(password, fromHex(saltHex), iterations);
+    return {
+      valid: constantTimeEquals(candidate, hashHex),
+      needsRehash: iterations < PBKDF2_ITERATIONS,
+    };
+  }
+
+  const candidate = await legacyHash(password);
+  const valid = constantTimeEquals(candidate, stored);
+  return { valid, needsRehash: valid };
 }
 
 function loadUsers(): LocalUser[] {
@@ -131,9 +209,18 @@ export async function localSignIn(
     throw new Error('No account found with this email. Please sign up first.');
   }
 
-  const passwordHash = await hashPassword(password);
-  if (passwordHash !== user.passwordHash) {
+  const { valid, needsRehash } = await verifyPassword(password, user.passwordHash);
+  if (!valid) {
     throw new Error('Incorrect password. Please try again.');
+  }
+
+  if (needsRehash) {
+    const upgraded = await hashPassword(password);
+    saveUsers(
+      loadUsers().map((u) =>
+        u.uid === user.uid ? { ...u, passwordHash: upgraded } : u
+      )
+    );
   }
 
   const session = toSessionUser(user);

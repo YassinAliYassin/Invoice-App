@@ -11,6 +11,15 @@
     <title>Invoicestack · Modern billing</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!--
+      Loaded here rather than via @import in index.css: Tailwind's build emits its
+      own rules ahead of the import, which makes the @import invalid CSS, so the
+      fonts silently never loaded and the UI fell back to system faces.
+    -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
   </head>
   <body>
     <div id="root"></div>

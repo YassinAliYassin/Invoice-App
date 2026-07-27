@@ -23,6 +23,7 @@ import {
 import { DocumentTemplates } from './DocumentTemplates';
 import { downloadCsv } from '../utils/export';
 import { sendBusinessEmail, isEmailConfigured } from '../utils/email-service';
+import { calculateTotals } from '../utils/calc';
 
 export const QuotationModule: React.FC = () => {
   const {
@@ -34,6 +35,7 @@ export const QuotationModule: React.FC = () => {
     updateQuotationStatus,
     convertQuoteToInvoice,
     settings,
+    nextQuotationNumber,
   } = useBusiness();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,9 +48,7 @@ export const QuotationModule: React.FC = () => {
     useState<Quotation | null>(null);
 
   const [clientId, setClientId] = useState('');
-  const [quoteNumber, setQuoteNumber] = useState(
-    'QT-' + Date.now().toString().slice(-5)
-  );
+  const [quoteNumber, setQuoteNumber] = useState(() => nextQuotationNumber());
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().split('T')[0]
   );
@@ -130,7 +130,7 @@ export const QuotationModule: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setClientId('');
-    setQuoteNumber('QT-' + Date.now().toString().slice(-5));
+    setQuoteNumber(nextQuotationNumber());
     setIssueDate(new Date().toISOString().split('T')[0]);
     setExpiryDate(
       new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
@@ -207,13 +207,7 @@ export const QuotationModule: React.FC = () => {
     }
 
     try {
-      let subtotal = 0;
-      let taxAmount = 0;
-      validatedItems.forEach((item) => {
-        const itemSub = item.quantity * item.price;
-        subtotal += itemSub;
-        taxAmount += itemSub * (item.taxRate / 100);
-      });
+      const { subtotal, taxAmount, total } = calculateTotals(validatedItems);
 
       const existing = editingId
         ? quotations.find((q) => q.id === editingId)
@@ -230,7 +224,7 @@ export const QuotationModule: React.FC = () => {
         items: validatedItems,
         subtotal,
         taxAmount,
-        total: subtotal + taxAmount,
+        total,
         currency,
         status: (existing?.status || 'draft') as Quotation['status'],
         notes,
@@ -250,7 +244,7 @@ export const QuotationModule: React.FC = () => {
   };
 
   const duplicateQuotation = async (q: Quotation) => {
-    const copyNum = 'QT-' + Date.now().toString().slice(-6);
+    const copyNum = nextQuotationNumber();
     await saveQuotation({
       id: 'quote_' + Date.now().toString(),
       quotationNumber: copyNum,

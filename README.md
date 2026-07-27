@@ -4,8 +4,8 @@ Full invoice, quotation, inventory, and client suite with **signup / login**, mu
 
 ## Features
 
-- **Auth** — email/password signup & login, Google (cloud), password reset, local multi-user fallback
-- **Invoices** — create/edit, mark sent/paid, overdue auto-flag, payments, PDF, email reminders
+- **Auth** — email/password signup & login, Google (cloud), password reset, local multi-user fallback (salted PBKDF2 password hashes)
+- **Invoices** — sequential numbering (`INV-0001`), create/edit, mark sent/paid, overdue auto-flag, part-payments, PDF, email reminders
 - **Quotations** — create/edit, mark sent/accept/decline, convert to invoice
 - **Clients & inventory** — full CRUD + stock adjust
 - **Statements & analytics** — ledger views + smart financial insights
@@ -42,6 +42,18 @@ VITE_EMAILJS_PUBLIC_KEY=
 
 Template variables: `to_email`, `to_name`, `from_name`, `subject`, `message`.
 
+## Data access
+
+All Firestore reads are scoped queries — `where('userId', '==', uid)` — which is
+what [`firestore.rules`](./firestore.rules) requires: reads are granted per owned
+document, so an unscoped collection listen is rejected outright. Keep that filter
+on any new collection or its listener will fail with permission-denied.
+
+Money maths (totals, tax, part-payments, invoice status, document numbering) lives
+in [`src/utils/calc.ts`](./src/utils/calc.ts) and is covered by unit tests — put new
+calculations there rather than inline in a component, so invoices and quotations
+cannot drift apart.
+
 ## Deploy
 
 See [DEPLOY.md](./DEPLOY.md).
@@ -59,5 +71,7 @@ npm run deploy:hosting  # static SPA only
 | `npm run build` | Client + Node server → `dist/` |
 | `npm run build:client` | Static SPA only (Firebase Hosting) |
 | `npm start` | Production Express server |
-| `npm run lint` | TypeScript check |
+| `npm run lint` | TypeScript check (strict) |
+| `npm test` | Unit tests (Vitest) |
+| `npm run test:watch` | Unit tests in watch mode |
 | `npm run deploy` | Build client + Firebase deploy |
