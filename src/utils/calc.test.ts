@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateTotals,
+  convertMoney,
+  currenciesUsed,
   invoiceBalance,
   nextDocumentNumber,
   paymentsForInvoice,
   resolveInvoiceStatus,
   roundMoney,
+  stockDeltas,
+  stockUsage,
+  sumInCurrency,
   todayIso,
 } from './calc';
 import { Invoice, Payment } from '../types';
@@ -148,6 +153,98 @@ describe('resolveInvoiceStatus', () => {
 
   it('does not mark a zero-total invoice paid', () => {
     expect(resolveInvoiceStatus(invoice({ total: 0 }), 0, '2026-01-10')).toBe('sent');
+  });
+});
+
+describe('stock movements', () => {
+  const inventory = [
+    { id: 'p1', sku: 'W-1' },
+    { id: 'p2', sku: 'G-1' },
+  ];
+  const line = (sku: string | undefined, quantity: number) => ({ sku, quantity });
+
+  it('counts every stocked line, not just the last one', () => {
+    const usage = stockUsage([line('W-1', 2), line('G-1', 4)], inventory);
+    expect(Object.fromEntries(usage)).toEqual({ p1: 2, p2: 4 });
+  });
+
+  it('adds up repeated lines for the same SKU', () => {
+    const usage = stockUsage([line('W-1', 2), line('W-1', 3)], inventory);
+    expect(Object.fromEntries(usage)).toEqual({ p1: 5 });
+  });
+
+  it('ignores lines with no SKU or an unknown SKU', () => {
+    const usage = stockUsage([line(undefined, 9), line('NOPE', 9)], inventory);
+    expect(usage.size).toBe(0);
+  });
+
+  it('takes stock out for a new invoice', () => {
+    const deltas = stockDeltas(new Map(), stockUsage([line('W-1', 2)], inventory));
+    expect(Object.fromEntries(deltas)).toEqual({ p1: -2 });
+  });
+
+  it('moves only the difference when an invoice is edited', () => {
+    const before = stockUsage([line('W-1', 2), line('G-1', 4)], inventory);
+    const after = stockUsage([line('W-1', 5)], inventory);
+    // 3 more widgets out, all 4 gadgets back.
+    expect(Object.fromEntries(stockDeltas(before, after))).toEqual({ p1: -3, p2: 4 });
+  });
+
+  it('returns stock when the invoice is deleted', () => {
+    const before = stockUsage([line('W-1', 2)], inventory);
+    expect(Object.fromEntries(stockDeltas(before, new Map()))).toEqual({ p1: 2 });
+  });
+
+  it('emits nothing when the quantities are unchanged', () => {
+    const usage = stockUsage([line('W-1', 2)], inventory);
+    expect(stockDeltas(usage, stockUsage([line('W-1', 2)], inventory)).size).toBe(0);
+  });
+});
+
+describe('currency conversion', () => {
+  const rates = { USD: 1, ZAR: 20, EUR: 0.5 };
+
+  it('leaves an amount alone when the currency already matches', () => {
+    expect(convertMoney(199.99, 'USD', 'USD', rates)).toBe(199.99);
+  });
+
+  it('converts through the base currency', () => {
+    expect(convertMoney(200, 'ZAR', 'USD', rates)).toBe(10);
+    expect(convertMoney(10, 'USD', 'ZAR', rates)).toBe(200);
+    expect(convertMoney(200, 'ZAR', 'EUR', rates)).toBe(5);
+  });
+
+  it('passes an unknown currency through rather than scaling it wrongly', () => {
+    expect(convertMoney(100, 'XYZ', 'USD', rates)).toBe(100);
+  });
+
+  it('defaults a missing currency to USD', () => {
+    expect(convertMoney(100, undefined, 'ZAR', rates)).toBe(2000);
+  });
+
+  it('totals mixed-currency documents in the target currency', () => {
+    expect(
+      sumInCurrency(
+        [
+          { amount: 100, currency: 'USD' },
+          { amount: 200, currency: 'ZAR' },
+          { amount: 50 },
+        ],
+        'USD',
+        rates
+      )
+    ).toBe(160);
+  });
+
+  it('lists the distinct currencies in play', () => {
+    expect(
+      currenciesUsed([
+        { currency: 'USD' },
+        { currency: 'ZAR' },
+        { currency: 'USD' },
+        {},
+      ])
+    ).toEqual(['USD', 'ZAR']);
   });
 });
 

@@ -7,7 +7,6 @@ import {
   Payment,
   BusinessSettings,
   CurrencyCode,
-  CURRENCY_RATES,
 } from '../types';
 import {
   auth,
@@ -42,10 +41,13 @@ import {
 } from '../utils/localAuth';
 import {
   calculateTotals,
+  convertMoney,
   nextDocumentNumber,
   paymentsForInvoice,
   resolveInvoiceStatus,
   roundMoney,
+  stockDeltas,
+  stockUsage,
   todayIso,
 } from '../utils/calc';
 
@@ -212,12 +214,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     amount: number,
     from: CurrencyCode,
     to: CurrencyCode
-  ): number => {
-    if (from === to) return amount;
-    const rateFrom = CURRENCY_RATES[from] || 1;
-    const rateTo = CURRENCY_RATES[to] || 1;
-    return (amount / rateFrom) * rateTo;
-  };
+  ): number => convertMoney(amount, from, to);
 
   const getLocalStorageItem = (key: string, defaultValue: unknown) => {
     try {
@@ -322,6 +319,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       setInvoices([]);
       setQuotations([]);
       setPayments([]);
+      setSettings(defaultSettings(''));
       setLoading(false);
       return;
     }
@@ -628,6 +626,9 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       setInvoices([]);
       setQuotations([]);
       setPayments([]);
+      // Branding, tax numbers and email keys belong to the account that just
+      // left — do not let them bleed into the next sign-in.
+      setSettings(defaultSettings(''));
       setLoading(false);
     } catch (err: unknown) {
       const e = err as { message?: string };
@@ -775,17 +776,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     await applyStockDeltas(new Map([[id, Math.max(0, newQty) - targetItem.quantity]]));
   };
 
-  /** Units of each stocked item consumed by a document's line items, keyed by inventory id. */
-  const stockUsage = (items: Invoice['items']): Map<string, number> => {
-    const usage = new Map<string, number>();
-    items.forEach((item) => {
-      if (!item.sku) return;
-      const stocked = inventory.find((i) => i.sku === item.sku);
-      if (!stocked) return;
-      usage.set(stocked.id, (usage.get(stocked.id) || 0) + (Number(item.quantity) || 0));
-    });
-    return usage;
-  };
+  const usageOf = (items: Invoice['items']) => stockUsage(items, inventory);
 
   // --- Invoice actions ---
   const saveInvoice = async (
@@ -810,13 +801,12 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Stock follows the *change* in what the invoice asks for, so editing an
     // invoice no longer leaves the earlier quantities deducted forever.
-    const before = existing ? stockUsage(existing.items) : new Map<string, number>();
-    const after = stockUsage(entireInvoice.items);
-    const deltas = new Map<string, number>();
-    new Set([...before.keys(), ...after.keys()]).forEach((id) => {
-      deltas.set(id, (before.get(id) || 0) - (after.get(id) || 0));
-    });
-    await applyStockDeltas(deltas);
+    await applyStockDeltas(
+      stockDeltas(
+        existing ? usageOf(existing.items) : new Map(),
+        usageOf(entireInvoice.items)
+      )
+    );
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
       try {
@@ -839,7 +829,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     // Put the units back — a deleted invoice never shipped.
     const deleted = invoices.find((i) => i.id === id);
     if (deleted) {
-      await applyStockDeltas(stockUsage(deleted.items));
+      await applyStockDeltas(usageOf(deleted.items));
     }
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {

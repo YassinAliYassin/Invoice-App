@@ -3,6 +3,7 @@ import { useBusiness } from '../context/BusinessContext';
 import { Filter, Landmark, SlidersHorizontal } from 'lucide-react';
 import { DocumentTemplates } from './DocumentTemplates';
 import { formatMoney } from '../utils/export';
+import { currenciesUsed, sumInCurrency } from '../utils/calc';
 
 export const StatementModule: React.FC = () => {
   const { clients, invoices, payments, settings } = useBusiness();
@@ -33,10 +34,24 @@ export const StatementModule: React.FC = () => {
     return payDate >= new Date(startDate) && payDate <= new Date(endDate);
   });
 
-  // Calculate stats
-  const totalBilled = filteredClientInvoices.reduce((sum, i) => sum + i.total, 0);
-  const totalCredited = clientPayIds.reduce((sum, p) => sum + p.amount, 0);
+  // Calculate stats. Amounts are converted into the statement currency first —
+  // a client billed in more than one currency was previously totalled by adding
+  // the raw numbers together.
+  const totalBilled = sumInCurrency(
+    filteredClientInvoices.map((i) => ({ amount: i.total, currency: i.currency })),
+    currency
+  );
+  const totalCredited = sumInCurrency(
+    clientPayIds.map((p) => ({
+      amount: p.amount,
+      currency: invoices.find((i) => i.id === p.invoiceId)?.currency || currency,
+    })),
+    currency
+  );
   const balanceOutstanding = totalBilled - totalCredited;
+  const mixedCurrencies = currenciesUsed(filteredClientInvoices).filter(
+    (c) => c !== currency
+  );
 
   return (
     <div className="flex flex-col gap-6 font-sans">
@@ -162,6 +177,14 @@ export const StatementModule: React.FC = () => {
                 </div>
               </div>
 
+              {mixedCurrencies.length > 0 && (
+                <p className="text-[11px] text-slate-500 -mt-1">
+                  Includes {mixedCurrencies.join(', ')} transactions converted to{' '}
+                  {currency} at indicative rates. Ledger lines below show their
+                  original amounts.
+                </p>
+              )}
+
               {/* Transaction Tables */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest font-mono mb-3">Reconciled Statements Table</h4>
@@ -171,8 +194,8 @@ export const StatementModule: React.FC = () => {
                       <tr className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[10px] text-slate-400 font-mono">
                         <th className="py-2.5 px-3">Date</th>
                         <th className="py-2.5 px-3">Transaction details</th>
-                        <th className="py-2.5 px-3 text-right">Debit ($)</th>
-                        <th className="py-2.5 px-3 text-right">Credit / Paid ($)</th>
+                        <th className="py-2.5 px-3 text-right">Debit</th>
+                        <th className="py-2.5 px-3 text-right">Credit / Paid</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-mono">
@@ -180,7 +203,7 @@ export const StatementModule: React.FC = () => {
                         <tr key={inv.id} className="hover:bg-slate-50/20">
                           <td className="py-2.5 px-3">{inv.issueDate}</td>
                           <td className="py-2.5 px-3 font-sans text-slate-700">Corporate Invoice Generated ({inv.invoiceNumber})</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-800">${inv.total.toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-800">{formatMoney(inv.total, inv.currency)}</td>
                           <td className="py-2.5 px-3 text-right text-slate-400">-</td>
                         </tr>
                       ))}
@@ -190,7 +213,12 @@ export const StatementModule: React.FC = () => {
                           <td className="py-2.5 px-3">{p.paymentDate}</td>
                           <td className="py-2.5 px-3 font-sans text-emerald-600">Reconciled Payment via {p.paymentMethod}</td>
                           <td className="py-2.5 px-3 text-right text-slate-400">-</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600">(${p.amount.toFixed(2)})</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600">
+                            ({formatMoney(
+                              p.amount,
+                              invoices.find((i) => i.id === p.invoiceId)?.currency || currency
+                            )})
+                          </td>
                         </tr>
                       ))}
 

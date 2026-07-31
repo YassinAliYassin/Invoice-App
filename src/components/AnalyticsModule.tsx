@@ -21,6 +21,8 @@ import {
   Receipt,
 } from 'lucide-react';
 import { generateFinancialAdvice } from '../utils/email-service';
+import { formatMoney } from '../utils/export';
+import { convertMoney, currenciesUsed, sumInCurrency, todayIso } from '../utils/calc';
 
 export const AnalyticsModule: React.FC = () => {
   const {
@@ -45,19 +47,38 @@ export const AnalyticsModule: React.FC = () => {
     }
   });
 
-  const totalRevenue = invoices.reduce((sum, i) => sum + i.total, 0);
-  const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+  // Every headline figure is converted into the business currency first.
+  // Summing raw totals added, say, ZAR to USD and then labelled the result with
+  // the default currency.
+  const baseCurrency = settings.defaultCurrency || 'USD';
+  const currencyOf = (invoiceId: string) =>
+    invoices.find((i) => i.id === invoiceId)?.currency || baseCurrency;
+
+  const totalRevenue = sumInCurrency(
+    invoices.map((i) => ({ amount: i.total, currency: i.currency })),
+    baseCurrency
+  );
+  const totalPaid = sumInCurrency(
+    payments.map((p) => ({ amount: p.amount, currency: currencyOf(p.invoiceId) })),
+    baseCurrency
+  );
   const totalOutstanding = Math.max(0, totalRevenue - totalPaid);
   const lowStockItems = inventory.filter(
     (i) => (i.type || 'product') !== 'service' && i.quantity <= i.minStockLevel
   );
-  const quotePipeline = quotations.reduce((s, q) => s + q.total, 0);
+  const quotePipeline = sumInCurrency(
+    quotations.map((q) => ({ amount: q.total, currency: q.currency })),
+    baseCurrency
+  );
+  const foreignCurrencies = currenciesUsed([...invoices, ...quotations]).filter(
+    (c) => c !== baseCurrency
+  );
   const collectionRate = totalRevenue > 0 ? (totalPaid / totalRevenue) * 100 : 0;
 
   const formatAmount = (num: number) =>
     new Intl.NumberFormat(undefined, {
       style: 'currency',
-      currency: settings.defaultCurrency || 'USD',
+      currency: baseCurrency,
       maximumFractionDigits: 0,
     }).format(num);
 
@@ -66,8 +87,7 @@ export const AnalyticsModule: React.FC = () => {
     if (i.status === 'paid') return false;
     return (
       i.status === 'overdue' ||
-      (i.status === 'sent' &&
-        i.dueDate < new Date().toISOString().split('T')[0])
+      (i.status === 'sent' && i.dueDate < todayIso())
     );
   }).length;
   const draftCount = invoices.filter((i) => i.status === 'draft').length;
@@ -91,13 +111,13 @@ export const AnalyticsModule: React.FC = () => {
       const d = new Date(inv.issueDate);
       const key = `${d.getFullYear()}-${d.getMonth()}`;
       const m = months.find((x) => x.key === key);
-      if (m) m.invoiced += inv.total;
+      if (m) m.invoiced += convertMoney(inv.total, inv.currency, baseCurrency);
     });
     payments.forEach((pay) => {
       const d = new Date(pay.paymentDate);
       const key = `${d.getFullYear()}-${d.getMonth()}`;
       const m = months.find((x) => x.key === key);
-      if (m) m.paid += pay.amount;
+      if (m) m.paid += convertMoney(pay.amount, currencyOf(pay.invoiceId), baseCurrency);
     });
     const max = Math.max(1, ...months.map((m) => Math.max(m.invoiced, m.paid)));
     return months.map((m) => ({
@@ -105,7 +125,7 @@ export const AnalyticsModule: React.FC = () => {
       invH: Math.max(4, (m.invoiced / max) * 100),
       paidH: Math.max(4, (m.paid / max) * 100),
     }));
-  }, [invoices, payments]);
+  }, [invoices, payments, baseCurrency]);
 
   const recentActivity = useMemo(() => {
     const items: {
@@ -114,6 +134,7 @@ export const AnalyticsModule: React.FC = () => {
       title: string;
       meta: string;
       amount?: number;
+      currency?: string;
       tone: string;
     }[] = [];
     invoices.slice(0, 8).forEach((i) =>
@@ -123,6 +144,7 @@ export const AnalyticsModule: React.FC = () => {
         title: i.invoiceNumber,
         meta: `${i.clientName} · ${i.status}`,
         amount: i.total,
+        currency: i.currency,
         tone:
           i.status === 'paid'
             ? 'bg-emerald-50 text-emerald-600'
@@ -138,6 +160,7 @@ export const AnalyticsModule: React.FC = () => {
         title: q.quotationNumber,
         meta: `${q.clientName} · ${q.status}`,
         amount: q.total,
+        currency: q.currency,
         tone: 'bg-indigo-50 text-indigo-600',
       })
     );
@@ -148,6 +171,7 @@ export const AnalyticsModule: React.FC = () => {
         title: `Payment ${p.paymentMethod}`,
         meta: `${p.clientName || 'Client'} · ${p.paymentDate}`,
         amount: p.amount,
+        currency: currencyOf(p.invoiceId),
         tone: 'bg-emerald-50 text-emerald-600',
       })
     );
@@ -161,13 +185,13 @@ export const AnalyticsModule: React.FC = () => {
       if (!map[inv.clientId]) {
         map[inv.clientId] = { name: inv.clientName, total: 0, count: 0 };
       }
-      map[inv.clientId].total += inv.total;
+      map[inv.clientId].total += convertMoney(inv.total, inv.currency, baseCurrency);
       map[inv.clientId].count += 1;
     });
     return Object.values(map)
       .sort((a, b) => b.total - a.total)
       .slice(0, 5);
-  }, [invoices]);
+  }, [invoices, baseCurrency]);
 
   const handleGetAdvice = async () => {
     setLoadingAdvice(true);
@@ -396,6 +420,13 @@ export const AnalyticsModule: React.FC = () => {
         />
       </div>
 
+      {foreignCurrencies.length > 0 && (
+        <p className="text-[11px] text-slate-500 -mt-2">
+          Totals include {foreignCurrencies.join(', ')} documents converted to{' '}
+          {baseCurrency} at indicative rates.
+        </p>
+      )}
+
       {/* Status pills + quick links */}
       <div className="flex flex-wrap gap-2">
         {[
@@ -483,18 +514,24 @@ export const AnalyticsModule: React.FC = () => {
                 label: 'Quotations open',
                 value: quotations.filter((q) => q.status === 'draft' || q.status === 'sent')
                   .length,
-                amount: quotations
-                  .filter((q) => q.status === 'draft' || q.status === 'sent')
-                  .reduce((s, q) => s + q.total, 0),
+                amount: sumInCurrency(
+                  quotations
+                    .filter((q) => q.status === 'draft' || q.status === 'sent')
+                    .map((q) => ({ amount: q.total, currency: q.currency })),
+                  baseCurrency
+                ),
                 color: 'bg-indigo-500',
                 tab: 'quotations' as const,
               },
               {
                 label: 'Accepted quotes',
                 value: quotations.filter((q) => q.status === 'accepted').length,
-                amount: quotations
-                  .filter((q) => q.status === 'accepted')
-                  .reduce((s, q) => s + q.total, 0),
+                amount: sumInCurrency(
+                  quotations
+                    .filter((q) => q.status === 'accepted')
+                    .map((q) => ({ amount: q.total, currency: q.currency })),
+                  baseCurrency
+                ),
                 color: 'bg-violet-500',
                 tab: 'quotations' as const,
               },
@@ -632,7 +669,7 @@ export const AnalyticsModule: React.FC = () => {
                 </div>
                 {a.amount !== undefined && (
                   <span className="text-xs font-bold text-slate-700 tabular-nums">
-                    {formatAmount(a.amount)}
+                    {formatMoney(a.amount, a.currency || baseCurrency)}
                   </span>
                 )}
               </div>
