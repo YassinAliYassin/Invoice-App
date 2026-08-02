@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to **Invoicestack** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Production-hardening pass: full project **AUDIT.md** with component scores,
+  improvement backlog, and tech-debt estimate.
+- Production-grade **README** (overview, features, architecture diagram, install,
+  local dev, deployment, environment variables, folder structure, roadmap,
+  license).
+- Contributor hygiene: `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+  `SECURITY.md`, `.editorconfig`, `.prettierrc`.
+- Issue templates (bug report + feature request), pull-request template, and
+  Dependabot config.
+- Continuous Integration workflow that installs dependencies, type-checks,
+  builds, and runs tests on every push and pull request.
+
+> The versions below will be filled in as tagged releases are made.
