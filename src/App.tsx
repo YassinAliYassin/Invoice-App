@@ -261,8 +261,8 @@ const AppShell: React.FC = () => {
             </div>
             <p className="text-[10px] text-slate-500 leading-relaxed">
               {connectionMode === 'firestore'
-                ? 'Live multi-device ledger via Firebase.'
-                : 'Private browser accounts — enable Auth for cloud sync.'}
+                ? 'Saved to your account. Open it on any device.'
+                : 'Saved in this browser only. Use the same browser to get back in.'}
             </p>
           </div>
         </div>
