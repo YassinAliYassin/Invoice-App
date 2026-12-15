@@ -30,6 +30,14 @@ npx wrangler pages deploy dist --project-name invoicestack
 
 `wrangler.toml` sets `pages_build_output_dir = "dist"`, so the output path matches the dashboard setting.
 
+### Direct Upload through the API (important)
+
+When uploading `dist` with the Cloudflare Pages Direct Upload API instead of `wrangler pages deploy`, send `dist/_headers` and `dist/_redirects` as their own multipart form fields named `_headers` and `_redirects` on the `POST /accounts/{account_id}/pages/projects/{project}/deployments` request. Leave both files out of the uploaded assets and out of the manifest.
+
+If they are listed in the manifest like ordinary files, Pages stores them as plain downloadable files and never reads the rules. The site still works, but none of the custom headers apply, and `/_headers` and `/_redirects` can be downloaded. `wrangler pages deploy` and Git builds do this correctly on their own.
+
+After deploying, check that `curl -sI https://SITE/` shows `x-frame-options: DENY`, and that `https://SITE/_headers` does not return the file contents.
+
 No env vars are required for a working public site. Accounts and invoices stay in each visitor's browser.
 
 ## Optional: Firebase cloud sync
