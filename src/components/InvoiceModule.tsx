@@ -10,12 +10,19 @@ import {
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
 import {
+  addRepeatInterval,
+  buildReceiptText,
+  buildShareSummary,
   computeDocumentTotals,
+  dueDateFromTerms,
+  nextFreeNumber,
   rateOr,
   roundMoney,
+  seriesAfterUse,
   sumPaymentsForInvoice,
   validateDocumentDraft,
   validatePaymentAmount,
+  type RepeatInterval,
 } from '../utils/billing';
 
 export const InvoiceModule: React.FC = () => {
@@ -24,6 +31,7 @@ export const InvoiceModule: React.FC = () => {
     clients,
     inventory,
     saveInvoice,
+    saveSettings,
     removeInvoice,
     updateInvoiceStatus,
     recordPayment,
@@ -44,8 +52,10 @@ export const InvoiceModule: React.FC = () => {
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]); // 15 Days
   const [currency, setCurrency] = useState<CurrencyCode>(settings.defaultCurrency as CurrencyCode || 'USD');
   const [notes, setNotes] = useState('');
+  const [vatEnabled, setVatEnabled] = useState(true);
+  const [repeatInterval, setRepeatInterval] = useState<'none' | RepeatInterval>('none');
   const [lineItems, setLineItems] = useState<InvoiceItem[]>([
-    { id: "1", description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }
+    { id: "1", description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }
   ]);
 
   // Payment record subform modal state
@@ -88,14 +98,15 @@ export const InvoiceModule: React.FC = () => {
       ...updated[index],
       description: item.name,
       price: item.price,
-      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 10)),
+      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 15)),
+      discountPercent: updated[index].discountPercent || 0,
       sku: item.sku
     };
     setLineItems(updated);
   };
 
   const addLine = () => {
-    setLineItems([...lineItems, { id: Date.now().toString(), description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]);
+    setLineItems([...lineItems, { id: Date.now().toString(), description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }]);
   };
 
   const removeLine = (index: number) => {
@@ -114,12 +125,21 @@ export const InvoiceModule: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setClientId('');
-    setInvoiceNumber('INV-' + Date.now().toString().slice(-5));
-    setIssueDate(new Date().toISOString().split('T')[0]);
-    setDueDate(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    setInvoiceNumber(
+      nextFreeNumber(
+        settings.invoicePrefix || 'INV-',
+        settings.nextInvoiceNumber || 1,
+        invoices.map((invoice) => invoice.invoiceNumber)
+      ).number
+    );
+    const issued = new Date().toISOString().split('T')[0];
+    setIssueDate(issued);
+    setDueDate(dueDateFromTerms(issued, 15));
     setCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
-    setNotes('');
-    setLineItems([{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]);
+    setNotes(settings.paymentInstructions || '');
+    setVatEnabled(true);
+    setRepeatInterval('none');
+    setLineItems([{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }]);
     setShowAddForm(false);
     setErrorLocal('');
   };
@@ -144,8 +164,10 @@ export const InvoiceModule: React.FC = () => {
     setLineItems(
       inv.items.length
         ? inv.items
-        : [{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]
+        : [{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }]
     );
+    setVatEnabled(inv.vatEnabled !== false);
+    setRepeatInterval(inv.repeat?.active ? inv.repeat.interval : 'none');
     setShowAddForm(true);
     setErrorLocal('');
   };
@@ -185,8 +207,19 @@ export const InvoiceModule: React.FC = () => {
     }
 
     try {
-      const totals = computeDocumentTotals(draft.items);
+      const totals = computeDocumentTotals(draft.items, { vatEnabled });
       const existing = editingId ? invoices.find((i) => i.id === editingId) : null;
+      const repeat =
+        repeatInterval === 'none'
+          ? null
+          : {
+              interval: repeatInterval,
+              active: true,
+              nextDate:
+                existing?.repeat?.interval === repeatInterval && existing.repeat.nextDate
+                  ? existing.repeat.nextDate
+                  : addRepeatInterval(issueDate, repeatInterval),
+            };
 
       const invoicePayload = {
         id: editingId || 'inv_' + Date.now().toString(),
@@ -197,13 +230,27 @@ export const InvoiceModule: React.FC = () => {
         issueDate,
         dueDate,
         items: draft.items,
-        ...totals,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
         currency,
         status: (existing?.status || 'draft') as Invoice['status'],
-        notes
+        notes,
+        vatEnabled,
+        repeat,
       };
 
       await saveInvoice(invoicePayload);
+      if (!editingId) {
+        await saveSettings({
+          ...settings,
+          nextInvoiceNumber: seriesAfterUse(
+            settings.invoicePrefix || 'INV-',
+            settings.nextInvoiceNumber || 1,
+            invoicePayload.invoiceNumber
+          ),
+        });
+      }
       flashSuccess(editingId ? `Invoice ${invoiceNumber} updated.` : `Invoice ${invoiceNumber} created.`);
       resetForm();
     } catch (err: any) {
@@ -215,15 +262,28 @@ export const InvoiceModule: React.FC = () => {
     const copy: Omit<Invoice, 'userId' | 'createdAt' | 'updatedAt'> = {
       ...inv,
       id: 'inv_' + Date.now().toString(),
-      invoiceNumber: 'INV-' + Date.now().toString().slice(-6),
+      invoiceNumber: nextFreeNumber(
+        settings.invoicePrefix || 'INV-',
+        settings.nextInvoiceNumber || 1,
+        invoices.map((invoice) => invoice.invoiceNumber)
+      ).number,
       issueDate: new Date().toISOString().split('T')[0],
       dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       status: 'draft',
+      repeat: null,
       notes: inv.notes
         ? `Duplicated from ${inv.invoiceNumber}. ${inv.notes}`
         : `Duplicated from ${inv.invoiceNumber}.`,
     };
     await saveInvoice(copy);
+    await saveSettings({
+      ...settings,
+      nextInvoiceNumber: seriesAfterUse(
+        settings.invoicePrefix || 'INV-',
+        settings.nextInvoiceNumber || 1,
+        copy.invoiceNumber
+      ),
+    });
     flashSuccess(`Duplicated as ${copy.invoiceNumber}`);
   };
 
@@ -470,7 +530,14 @@ export const InvoiceModule: React.FC = () => {
               <label className="text-xs font-mono font-medium text-slate-500 uppercase">Select Client Profile *</label>
               <select
                 value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setClientId(nextId);
+                  const picked = clients.find((client) => client.id === nextId);
+                  if (picked && typeof picked.paymentTermsDays === 'number') {
+                    setDueDate(dueDateFromTerms(issueDate, picked.paymentTermsDays));
+                  }
+                }}
                 className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 bg-white"
                 required
               >
@@ -569,7 +636,7 @@ export const InvoiceModule: React.FC = () => {
                   <input
                     type="number"
                     value={line.quantity}
-                    onChange={(e) => handleLineValueChange(idx, 'quantity', parseInt(e.target.value) || 0)}
+                    onChange={(e) => handleLineValueChange(idx, 'quantity', e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
                     className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
                     required
                   />
@@ -588,16 +655,29 @@ export const InvoiceModule: React.FC = () => {
                 </div>
 
                 <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
-                  <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Tax %</span>
+                  <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Disc %</span>
                   <input
                     type="number"
-                    value={line.taxRate}
-                    onChange={(e) => handleLineValueChange(idx, 'taxRate', parseInt(e.target.value) || 0)}
+                    min={0}
+                    max={100}
+                    value={line.discountPercent || ''}
+                    onChange={(e) => handleLineValueChange(idx, 'discountPercent', e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
                     className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-2 flex justify-center pb-2">
+                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">VAT %</span>
+                  <input
+                    type="number"
+                    value={line.taxRate}
+                    disabled={!vatEnabled}
+                    onChange={(e) => handleLineValueChange(idx, 'taxRate', parseFloat(e.target.value) || 0)}
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500 disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="col-span-3 sm:col-span-1 flex justify-center pb-2">
                   <button
                     type="button"
                     onClick={() => removeLine(idx)}
@@ -609,6 +689,45 @@ export const InvoiceModule: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              <input
+                type="checkbox"
+                checked={vatEnabled}
+                onChange={(e) => setVatEnabled(e.target.checked)}
+                className="accent-blue-600"
+              />
+              Charge VAT on this invoice
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              Repeat
+              <select
+                value={repeatInterval}
+                onChange={(e) => setRepeatInterval(e.target.value as 'none' | RepeatInterval)}
+                className="border border-slate-200 bg-white rounded-lg p-2 text-xs font-medium"
+              >
+                <option value="none">Do not repeat</option>
+                <option value="weekly">Every week</option>
+                <option value="monthly">Every month</option>
+              </select>
+            </label>
+            <div className="sm:ml-auto text-xs text-slate-600 font-mono text-right">
+              {(() => {
+                const preview = computeDocumentTotals(lineItems, { vatEnabled });
+                return (
+                  <>
+                    <div>{preview.discountAmount > 0 ? 'After discount' : 'Subtotal'} {currency} {preview.subtotal.toFixed(2)}</div>
+                    {preview.discountAmount > 0 && (
+                      <div>Discount {currency} {preview.discountAmount.toFixed(2)}</div>
+                    )}
+                    <div>VAT {currency} {preview.taxAmount.toFixed(2)}</div>
+                    <div className="font-bold text-slate-900">Total {currency} {preview.total.toFixed(2)}</div>
+                  </>
+                );
+              })()}
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -739,6 +858,9 @@ export const InvoiceModule: React.FC = () => {
                   <h4 className="font-bold text-sm text-slate-800 leading-tight">{i.clientName}</h4>
                   <p className="text-xs text-slate-500 truncate mt-0.5">{i.clientEmail}</p>
                   <p className="text-[10px] text-slate-400 font-mono mt-1">DUE DATE: <strong className="text-slate-600">{i.dueDate}</strong></p>
+                  {i.repeat?.active && (
+                    <p className="text-[10px] font-bold text-indigo-600 mt-1">Repeats {i.repeat.interval}</p>
+                  )}
                 </div>
 
                 {/* Amount detail list */}
@@ -805,6 +927,59 @@ export const InvoiceModule: React.FC = () => {
                     >
                       <CreditCard className="w-3.5 h-3.5" />
                       Record Payment
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = buildShareSummary({
+                        kind: 'Invoice',
+                        number: i.invoiceNumber,
+                        businessName: settings.businessName,
+                        clientName: i.clientName,
+                        currency: i.currency,
+                        total: outstandingBal > 0 ? outstandingBal : i.total,
+                        dateLabel: 'Due',
+                        dateValue: i.dueDate,
+                        paymentInstructions: settings.paymentInstructions,
+                      });
+                      void navigator.clipboard.writeText(text).then(
+                        () => flashSuccess('Invoice summary copied. Paste it into an email or message.'),
+                        () => setErrorLocal('Could not copy the summary.')
+                      );
+                    }}
+                    className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                  >
+                    Copy summary
+                  </button>
+                  {totalPaid > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const latest = payments.find((payment) => payment.invoiceId === i.id);
+                        const text = buildReceiptText({
+                          businessName: settings.businessName,
+                          invoiceNumber: i.invoiceNumber,
+                          clientName: i.clientName,
+                          currency: i.currency,
+                          amount: latest?.amount || totalPaid,
+                          paymentDate: latest?.paymentDate || i.issueDate,
+                          paymentMethod: latest?.paymentMethod || 'Payment',
+                          reference: latest?.reference,
+                          invoiceTotal: i.total,
+                          paidToDate: totalPaid,
+                        });
+                        void navigator.clipboard.writeText(text).then(
+                          () => flashSuccess('Receipt copied.'),
+                          () => setErrorLocal('Could not copy the receipt.')
+                        );
+                      }}
+                      className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                    >
+                      Copy receipt
                     </button>
                   )}
                 </div>

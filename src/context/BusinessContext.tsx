@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   Client,
   InventoryItem,
@@ -39,9 +39,15 @@ import {
   AuthSessionUser,
 } from '../utils/localAuth';
 import {
+  addRepeatInterval,
   applyStockForNewInvoice,
   computeDocumentTotals,
+  daysBetweenDates,
+  dueDateFromTerms,
+  localDateString,
+  nextFreeNumber,
   roundMoney,
+  seriesAfterUse,
   statusAfterRecordingPayment,
   statusAfterRemovingPayment,
   sumPaymentsForInvoice,
@@ -156,8 +162,14 @@ const defaultSettings = (uid: string): BusinessSettings => ({
   businessAddress: '',
   taxId: '',
   defaultCurrency: 'USD',
+  defaultTaxRate: 15,
   logoUrl: '',
   brandColor: '#2563eb',
+  invoicePrefix: 'INV-',
+  nextInvoiceNumber: 1,
+  quotationPrefix: 'QT-',
+  nextQuotationNumber: 1,
+  paymentInstructions: '',
 });
 
 function mapFirebaseAuthError(code: string, fallback: string): string {
@@ -201,6 +213,8 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   const [settings, setSettings] = useState<BusinessSettings>(defaultSettings(''));
 
   const clearError = () => setErrorLog(null);
+  const repeatLocks = useRef<Set<string>>(new Set());
+  const repeatCounts = useRef<Record<string, number>>({});
 
   const convertCurrency = (
     amount: number,
@@ -768,11 +782,15 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const timestamp = new Date().toISOString();
     const existingIndex = invoices.findIndex((i) => i.id === invoiceData.id);
 
-    const totals = computeDocumentTotals(invoiceData.items);
+    const totals = computeDocumentTotals(invoiceData.items, {
+      vatEnabled: invoiceData.vatEnabled !== false,
+    });
 
     const entireInvoice: Invoice = {
       ...invoiceData,
-      ...totals,
+      subtotal: totals.subtotal,
+      taxAmount: totals.taxAmount,
+      total: totals.total,
       userId: uid,
       createdAt: existingIndex > -1 ? invoices[existingIndex].createdAt : timestamp,
       updatedAt: timestamp,
@@ -868,11 +886,15 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const timestamp = new Date().toISOString();
     const existingIndex = quotations.findIndex((q) => q.id === quotationData.id);
 
-    const totals = computeDocumentTotals(quotationData.items);
+    const totals = computeDocumentTotals(quotationData.items, {
+      vatEnabled: quotationData.vatEnabled !== false,
+    });
 
     const entireQuotation: Quotation = {
       ...quotationData,
-      ...totals,
+      subtotal: totals.subtotal,
+      taxAmount: totals.taxAmount,
+      total: totals.total,
       userId: uid,
       createdAt:
         existingIndex > -1 ? quotations[existingIndex].createdAt : timestamp,
@@ -946,16 +968,26 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const quote = quotations.find((q) => q.id === quoteId);
     if (!quote) return;
 
+    const allocated = nextFreeNumber(
+      settings.invoicePrefix || 'INV-',
+      settings.nextInvoiceNumber || 1,
+      invoices.map((invoice) => invoice.invoiceNumber)
+    );
+    const terms =
+      typeof clients.find((row) => row.id === quote.clientId)?.paymentTermsDays === 'number'
+        ? clients.find((row) => row.id === quote.clientId)!.paymentTermsDays!
+        : 15;
+    const issued = new Date().toISOString().split('T')[0];
+
     const newInvoice: Omit<Invoice, 'userId' | 'createdAt' | 'updatedAt'> = {
       id: 'inv_' + Date.now().toString(),
-      invoiceNumber: 'INV-' + Date.now().toString().slice(-6),
+      invoiceNumber: allocated.number,
       clientId: quote.clientId,
       clientName: quote.clientName,
       clientEmail: quote.clientEmail,
-      issueDate: new Date().toISOString().split('T')[0],
-      dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split('T')[0],
+      issueDate: issued,
+      dueDate: dueDateFromTerms(issued, terms),
+      vatEnabled: quote.vatEnabled,
       items: quote.items,
       subtotal: quote.subtotal,
       taxAmount: quote.taxAmount,
@@ -969,6 +1001,14 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
     await updateQuotationStatus(quoteId, 'accepted');
     await saveInvoice(newInvoice);
+    await saveSettings({
+      ...settings,
+      nextInvoiceNumber: seriesAfterUse(
+        settings.invoicePrefix || 'INV-',
+        settings.nextInvoiceNumber || 1,
+        allocated.number
+      ),
+    });
   };
 
   // --- Payment actions ---
@@ -1073,6 +1113,73 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       setLocalStorageItem(`settings_${uid}`, entireSettings);
     }
   };
+
+  // Repeating invoices are created in the browser. There is no server schedule.
+  useEffect(() => {
+    if (!user || loading) return;
+    const today = localDateString();
+    const source = invoices.find((invoice) => {
+      const rule = invoice.repeat;
+      if (!rule?.active || !rule.nextDate || rule.nextDate > today) return false;
+      if (repeatLocks.current.has(`${invoice.id}:${rule.nextDate}`)) return false;
+      return (repeatCounts.current[invoice.id] || 0) < 3;
+    });
+    if (!source?.repeat) return;
+
+    const occurrence = source.repeat.nextDate;
+    const lockKey = `${source.id}:${occurrence}`;
+    repeatLocks.current.add(lockKey);
+    repeatCounts.current[source.id] = (repeatCounts.current[source.id] || 0) + 1;
+
+    const client = clients.find((row) => row.id === source.clientId);
+    const terms =
+      typeof client?.paymentTermsDays === 'number'
+        ? client.paymentTermsDays
+        : daysBetweenDates(source.issueDate, source.dueDate);
+    const allocated = nextFreeNumber(
+      settings.invoicePrefix || 'INV-',
+      settings.nextInvoiceNumber || 1,
+      invoices.map((invoice) => invoice.invoiceNumber)
+    );
+    const { repeat, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } =
+      source;
+
+    void (async () => {
+      await saveInvoice({
+        ...rest,
+        id: `inv_${Date.now()}`,
+        invoiceNumber: allocated.number,
+        issueDate: occurrence,
+        dueDate: dueDateFromTerms(occurrence, terms),
+        status: 'draft',
+        repeat: null,
+        notes: [`Repeated from ${source.invoiceNumber}.`, source.notes || '']
+          .filter(Boolean)
+          .join(' '),
+      });
+      await saveInvoice({
+        ...rest,
+        id: source.id,
+        repeat: {
+          ...repeat,
+          nextDate: addRepeatInterval(occurrence, repeat.interval),
+        },
+      });
+      await saveSettings({
+        ...settings,
+        nextInvoiceNumber: seriesAfterUse(
+          settings.invoicePrefix || 'INV-',
+          settings.nextInvoiceNumber || 1,
+          allocated.number
+        ),
+      });
+    })().catch((err: unknown) => {
+      repeatLocks.current.delete(lockKey);
+      setErrorLog(
+        err instanceof Error ? err.message : 'Could not create the repeating invoice.'
+      );
+    });
+  }, [user, loading, invoices]);
 
   return (
     <BusinessContext.Provider

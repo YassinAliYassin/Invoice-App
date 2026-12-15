@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { Quotation, InvoiceItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
-import { computeDocumentTotals, rateOr, validateDocumentDraft } from '../utils/billing';
+import {
+  computeDocumentTotals,
+  nextFreeNumber,
+  rateOr,
+  seriesAfterUse,
+  validateDocumentDraft,
+} from '../utils/billing';
 import {
   Plus,
   Trash2,
@@ -31,6 +37,7 @@ export const QuotationModule: React.FC = () => {
     clients,
     inventory,
     saveQuotation,
+    saveSettings,
     removeQuotation,
     updateQuotationStatus,
     convertQuoteToInvoice,
@@ -60,13 +67,14 @@ export const QuotationModule: React.FC = () => {
     (settings.defaultCurrency as CurrencyCode) || 'USD'
   );
   const [notes, setNotes] = useState('');
+  const [vatEnabled, setVatEnabled] = useState(true);
   const [lineItems, setLineItems] = useState<InvoiceItem[]>([
     {
       id: '1',
       description: '',
       quantity: 1,
       price: 0,
-      taxRate: rateOr(settings.defaultTaxRate, 10),
+      taxRate: rateOr(settings.defaultTaxRate, 15),
     },
   ]);
   const [errorLocal, setErrorLocal] = useState('');
@@ -95,7 +103,7 @@ export const QuotationModule: React.FC = () => {
       ...updated[index],
       description: item.name,
       price: item.price,
-      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 10)),
+      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 15)),
       sku: item.sku,
     };
     setLineItems(updated);
@@ -109,7 +117,7 @@ export const QuotationModule: React.FC = () => {
         description: '',
         quantity: 1,
         price: 0,
-        taxRate: rateOr(settings.defaultTaxRate, 10),
+        taxRate: rateOr(settings.defaultTaxRate, 15),
       },
     ]);
   };
@@ -131,7 +139,14 @@ export const QuotationModule: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setClientId('');
-    setQuoteNumber('QT-' + Date.now().toString().slice(-5));
+    setQuoteNumber(
+      nextFreeNumber(
+        settings.quotationPrefix || 'QT-',
+        settings.nextQuotationNumber || 1,
+        quotations.map((quote) => quote.quotationNumber)
+      ).number
+    );
+    setVatEnabled(true);
     setIssueDate(new Date().toISOString().split('T')[0]);
     setExpiryDate(
       new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
@@ -144,7 +159,7 @@ export const QuotationModule: React.FC = () => {
         description: '',
         quantity: 1,
         price: 0,
-        taxRate: rateOr(settings.defaultTaxRate, 10),
+        taxRate: rateOr(settings.defaultTaxRate, 15),
       },
     ]);
     setShowAddForm(false);
@@ -170,6 +185,7 @@ export const QuotationModule: React.FC = () => {
     setExpiryDate(q.expiryDate);
     setCurrency((q.currency as CurrencyCode) || 'USD');
     setNotes(q.notes || '');
+    setVatEnabled(q.vatEnabled !== false);
     setLineItems(
       q.items.length
         ? q.items
@@ -179,7 +195,7 @@ export const QuotationModule: React.FC = () => {
               description: '',
               quantity: 1,
               price: 0,
-              taxRate: rateOr(settings.defaultTaxRate, 10),
+              taxRate: rateOr(settings.defaultTaxRate, 15),
             },
           ]
     );
@@ -222,25 +238,39 @@ export const QuotationModule: React.FC = () => {
     }
 
     try {
-      const totals = computeDocumentTotals(draft.items);
+      const totals = computeDocumentTotals(draft.items, { vatEnabled });
       const existing = editingId
         ? quotations.find((q) => q.id === editingId)
         : null;
 
+      const savedNumber = quoteNumber.trim();
       await saveQuotation({
         id: editingId || 'quote_' + Date.now().toString(),
-        quotationNumber: quoteNumber.trim(),
+        quotationNumber: savedNumber,
         clientId,
         clientName: client.name,
         clientEmail: client.email,
         issueDate,
         expiryDate,
         items: draft.items,
-        ...totals,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
         currency,
         status: (existing?.status || 'draft') as Quotation['status'],
         notes,
+        vatEnabled,
       });
+      if (!editingId) {
+        await saveSettings({
+          ...settings,
+          nextQuotationNumber: seriesAfterUse(
+            settings.quotationPrefix || 'QT-',
+            settings.nextQuotationNumber || 1,
+            savedNumber
+          ),
+        });
+      }
 
       flashSuccess(
         editingId
@@ -678,23 +708,44 @@ ${settings.businessPhone || ''}
 
                 <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
-                    Tax %
+                    Disc %
                   </span>
                   <input
                     type="number"
-                    value={line.taxRate}
+                    min={0}
+                    max={100}
+                    value={line.discountPercent || ''}
                     onChange={(e) =>
                       handleLineValueChange(
                         idx,
-                        'taxRate',
-                        parseInt(e.target.value) || 0
+                        'discountPercent',
+                        e.target.value === '' ? 0 : parseFloat(e.target.value) || 0
                       )
                     }
                     className="border border-zinc-200 bg-white rounded p-1.5 text-xs outline-none font-mono text-center"
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-2 flex justify-center pb-2">
+                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
+                    VAT %
+                  </span>
+                  <input
+                    type="number"
+                    value={line.taxRate}
+                    disabled={!vatEnabled}
+                    onChange={(e) =>
+                      handleLineValueChange(
+                        idx,
+                        'taxRate',
+                        parseFloat(e.target.value) || 0
+                      )
+                    }
+                    className="border border-zinc-200 bg-white rounded p-1.5 text-xs outline-none font-mono text-center disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="col-span-3 sm:col-span-1 flex justify-center pb-2">
                   <button
                     type="button"
                     onClick={() => removeLine(idx)}
@@ -707,6 +758,16 @@ ${settings.businessPhone || ''}
               </div>
             ))}
           </div>
+
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            <input
+              type="checkbox"
+              checked={vatEnabled}
+              onChange={(e) => setVatEnabled(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            Charge VAT on this quotation
+          </label>
 
           <div className="flex flex-col gap-1">
             <label className="text-xs font-mono font-medium text-zinc-500 uppercase">

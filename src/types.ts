@@ -5,6 +5,10 @@ export interface Client {
   phone?: string;
   company?: string;
   address?: string;
+  /** Buyer VAT or tax registration number, printed on documents. */
+  taxNumber?: string;
+  /** Days after the issue date that payment is due. 0 means due on issue. */
+  paymentTermsDays?: number;
   userId: string;
   createdAt: string;
 }
@@ -31,7 +35,15 @@ export interface InvoiceItem {
   quantity: number;
   price: number;
   taxRate: number; // calculated tax rate %
+  /** Percent off this line before tax. */
+  discountPercent?: number;
   sku?: string;
+}
+
+export interface RepeatSchedule {
+  interval: 'weekly' | 'monthly';
+  nextDate: string;
+  active: boolean;
 }
 
 export interface Invoice {
@@ -49,6 +61,10 @@ export interface Invoice {
   currency: string;
   status: "draft" | "sent" | "paid" | "overdue";
   notes?: string;
+  /** When false, line tax rates are kept but not charged. */
+  vatEnabled?: boolean;
+  /** Local schedule. The next draft is created when the app is opened on or after nextDate. */
+  repeat?: RepeatSchedule | null;
   userId: string;
   createdAt: string;
   updatedAt: string;
@@ -69,6 +85,7 @@ export interface Quotation {
   currency: string;
   status: "draft" | "sent" | "accepted" | "declined";
   notes?: string;
+  vatEnabled?: boolean;
   userId: string;
   createdAt: string;
   updatedAt: string;
@@ -108,6 +125,12 @@ export interface BusinessSettings {
   emailjsTemplateId?: string;
   /** EmailJS public key */
   emailjsPublicKey?: string;
+  /** Printed on invoices, for bank, mobile money, or other payment details. */
+  paymentInstructions?: string;
+  invoicePrefix?: string;
+  nextInvoiceNumber?: number;
+  quotationPrefix?: string;
+  nextQuotationNumber?: number;
   updatedAt?: string;
 }
 
