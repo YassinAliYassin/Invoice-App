@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { Quotation, InvoiceItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { Quotation, InvoiceItem, CurrencyCode } from '../types';
+import { minorUnits } from '../utils/currencies';
+import { CurrencyPicker } from './ui/CurrencyPicker';
+import { RateHint } from './ui/RatePanel';
 import {
   computeDocumentTotals,
   nextFreeNumber,
@@ -238,7 +241,10 @@ export const QuotationModule: React.FC = () => {
     }
 
     try {
-      const totals = computeDocumentTotals(draft.items, { vatEnabled });
+      const totals = computeDocumentTotals(draft.items, {
+        vatEnabled,
+        fractionDigits: minorUnits(currency),
+      });
       const existing = editingId
         ? quotations.find((q) => q.id === editingId)
         : null;
@@ -553,7 +559,12 @@ ${settings.businessPhone || ''}
               </label>
               <select
                 value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setClientId(nextId);
+                  const picked = clients.find((client) => client.id === nextId);
+                  if (picked?.currency) setCurrency(picked.currency);
+                }}
                 className="border border-zinc-200 bg-zinc-50/50 hover:bg-white focus:bg-white rounded p-2 text-xs outline-none focus:border-indigo-500"
                 required
               >
@@ -567,20 +578,8 @@ ${settings.businessPhone || ''}
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono font-medium text-zinc-500 uppercase">
-                Currency
-              </label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="border border-zinc-200 bg-zinc-50/50 hover:bg-white focus:bg-white rounded p-2 text-xs outline-none focus:border-indigo-500"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
+              <CurrencyPicker label="Currency" value={currency} onChange={setCurrency} />
+              <RateHint code={currency} />
             </div>
 
             <div className="flex flex-col gap-1">

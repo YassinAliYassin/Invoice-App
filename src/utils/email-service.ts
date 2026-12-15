@@ -1,5 +1,5 @@
 import emailjs from '@emailjs/browser';
-import { CURRENCY_SYMBOLS, CurrencyCode } from '../types';
+import { formatMoney } from './currencies';
 
 export interface EmailConfig {
   serviceId: string;
@@ -151,8 +151,7 @@ export function generatePaymentReminder(input: {
   template?: string;
 }): { subject: string; body: string } {
   const { invoice, clientName, businessName, businessEmail, template } = input;
-  const currencySymbol =
-    CURRENCY_SYMBOLS[invoice.currency as CurrencyCode] || `${invoice.currency} `;
+  const money = (amount: number) => formatMoney(amount, invoice.currency);
 
   const daysOverdue = invoice.dueDate
     ? Math.floor(
@@ -163,7 +162,7 @@ export function generatePaymentReminder(input: {
   const subject = `Payment Reminder: Invoice ${invoice.invoiceNumber}`;
 
   if (template && template.includes('{')) {
-    const amount = `${currencySymbol}${invoice.total.toFixed(2)}`;
+    const amount = money(invoice.total);
     const body = template
       .replace(/\{clientName\}/g, clientName)
       .replace(/\{invoiceNumber\}/g, invoice.invoiceNumber)
@@ -189,16 +188,16 @@ export function generatePaymentReminder(input: {
 
 I hope this message finds you well.
 
-This is a friendly reminder regarding invoice ${invoice.invoiceNumber} for ${currencySymbol}${invoice.total.toFixed(2)}, which was due on ${invoice.dueDate}.
+This is a friendly reminder regarding invoice ${invoice.invoiceNumber} for ${money(invoice.total)}, which was due on ${invoice.dueDate}.
 
 ${urgencyNote}
 
 Invoice Summary:
 - Invoice Number: ${invoice.invoiceNumber}
 - Due Date: ${invoice.dueDate}
-- Amount Due: ${currencySymbol}${invoice.total.toFixed(2)}
-- Subtotal: ${currencySymbol}${invoice.subtotal.toFixed(2)}
-- Tax: ${currencySymbol}${(invoice.taxAmount || 0).toFixed(2)}
+- Amount Due: ${money(invoice.total)}
+- Subtotal: ${money(invoice.subtotal)}
+- Tax: ${money(invoice.taxAmount || 0)}
 
 If you have already processed this payment, please disregard this reminder and accept our thanks.
 

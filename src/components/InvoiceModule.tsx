@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { Invoice, InvoiceItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { Invoice, InvoiceItem, CurrencyCode } from '../types';
+import { minorUnits } from '../utils/currencies';
+import { CurrencyPicker } from './ui/CurrencyPicker';
+import { RateHint } from './ui/RatePanel';
 import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy } from 'lucide-react';
 import { DocumentTemplates } from './DocumentTemplates';
 import {
@@ -207,7 +210,10 @@ export const InvoiceModule: React.FC = () => {
     }
 
     try {
-      const totals = computeDocumentTotals(draft.items, { vatEnabled });
+      const totals = computeDocumentTotals(draft.items, {
+        vatEnabled,
+        fractionDigits: minorUnits(currency),
+      });
       const existing = editingId ? invoices.find((i) => i.id === editingId) : null;
       const repeat =
         repeatInterval === 'none'
@@ -537,6 +543,7 @@ export const InvoiceModule: React.FC = () => {
                   if (picked && typeof picked.paymentTermsDays === 'number') {
                     setDueDate(dueDateFromTerms(issueDate, picked.paymentTermsDays));
                   }
+                  if (picked?.currency) setCurrency(picked.currency);
                 }}
                 className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 bg-white"
                 required
@@ -549,18 +556,8 @@ export const InvoiceModule: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono font-medium text-slate-500 uppercase">Billing Currency</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 bg-white cursor-pointer"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
+              <CurrencyPicker label="Billing currency" value={currency} onChange={(code) => setCurrency(code)} />
+              <RateHint code={currency} />
             </div>
 
             <div className="flex flex-col gap-1">
@@ -715,7 +712,10 @@ export const InvoiceModule: React.FC = () => {
             </label>
             <div className="sm:ml-auto text-xs text-slate-600 font-mono text-right">
               {(() => {
-                const preview = computeDocumentTotals(lineItems, { vatEnabled });
+                const preview = computeDocumentTotals(lineItems, {
+                  vatEnabled,
+                  fractionDigits: minorUnits(currency),
+                });
                 return (
                   <>
                     <div>{preview.discountAmount > 0 ? 'After discount' : 'Subtotal'} {currency} {preview.subtotal.toFixed(2)}</div>

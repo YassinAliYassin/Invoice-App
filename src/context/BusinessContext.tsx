@@ -7,8 +7,19 @@ import {
   Payment,
   BusinessSettings,
   CurrencyCode,
-  CURRENCY_RATES,
 } from '../types';
+import { minorUnits } from '../utils/currencies';
+import {
+  cacheIsFresh,
+  convertAmount,
+  fetchFrankfurterBook,
+  loadCachedRateBook,
+  quoteRate,
+  type RateBook,
+  type RateQuote,
+  saveCachedRateBook,
+  staticRateBook,
+} from '../utils/rates';
 import {
   auth,
   db,
@@ -151,7 +162,11 @@ interface BusinessContextType {
   ) => Promise<void>;
 
   // General Currency converter
-  convertCurrency: (amount: number, from: CurrencyCode, to: CurrencyCode) => number;
+  convertCurrency: (amount: number, from: CurrencyCode, to: CurrencyCode) => number | null;
+  rateBook: RateBook;
+  rateStatus: 'ready' | 'loading' | 'offline';
+  refreshRates: () => Promise<void>;
+  quoteRate: (code: string) => RateQuote | null;
 }
 
 const BusinessContext = createContext<BusinessContextType | undefined>(undefined);
@@ -213,6 +228,8 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(defaultSettings(''));
+  const [rateBook, setRateBook] = useState<RateBook>(() => loadCachedRateBook() ?? staticRateBook());
+  const [rateStatus, setRateStatus] = useState<'ready' | 'loading' | 'offline'>('ready');
 
   const clearError = () => setErrorLog(null);
   const repeatLocks = useRef<Set<string>>(new Set());
@@ -222,12 +239,32 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     amount: number,
     from: CurrencyCode,
     to: CurrencyCode
-  ): number => {
-    if (from === to) return amount;
-    const rateFrom = CURRENCY_RATES[from] || 1;
-    const rateTo = CURRENCY_RATES[to] || 1;
-    return (amount / rateFrom) * rateTo;
+  ): number | null => convertAmount(amount, from, to, rateBook, settings.manualRates);
+
+  const describeRate = (code: string) => quoteRate(code, rateBook, settings.manualRates);
+
+  const refreshRates = async () => {
+    setRateStatus('loading');
+    try {
+      const book = await fetchFrankfurterBook();
+      saveCachedRateBook(book);
+      setRateBook(book);
+      setRateStatus('ready');
+    } catch {
+      const cached = loadCachedRateBook();
+      setRateBook(cached ? { ...cached, source: 'cache' } : staticRateBook());
+      setRateStatus('offline');
+    }
   };
+
+  useEffect(() => {
+    const cached = loadCachedRateBook();
+    if (cached) setRateBook(cached);
+    if (cacheIsFresh(cached)) return;
+    void refreshRates();
+    // Load once per visit. Manual refresh is explicit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const getLocalStorageItem = (key: string, defaultValue: unknown) => {
     try {
@@ -786,6 +823,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const totals = computeDocumentTotals(invoiceData.items, {
       vatEnabled: invoiceData.vatEnabled !== false,
+      fractionDigits: minorUnits(invoiceData.currency),
     });
 
     const entireInvoice: Invoice = {
@@ -890,6 +928,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const totals = computeDocumentTotals(quotationData.items, {
       vatEnabled: quotationData.vatEnabled !== false,
+      fractionDigits: minorUnits(quotationData.currency),
     });
 
     const entireQuotation: Quotation = {
@@ -1233,6 +1272,10 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         removePayment,
         saveSettings,
         convertCurrency,
+        rateBook,
+        rateStatus,
+        refreshRates,
+        quoteRate: describeRate,
       }}
     >
       {children}

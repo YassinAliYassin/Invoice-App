@@ -9,6 +9,8 @@ export interface Client {
   taxNumber?: string;
   /** Days after the issue date that payment is due. 0 means due on issue. */
   paymentTermsDays?: number;
+  /** Preferred billing currency. Empty means the business default. */
+  currency?: string;
   userId: string;
   createdAt: string;
 }
@@ -131,49 +133,13 @@ export interface BusinessSettings {
   nextInvoiceNumber?: number;
   quotationPrefix?: string;
   nextQuotationNumber?: number;
+  /**
+   * Units of the currency per 1 USD. Overrides the Frankfurter feed.
+   * Use this when the street rate differs from the reference rate.
+   */
+  manualRates?: Record<string, number>;
   updatedAt?: string;
 }
 
-export type CurrencyCode = "USD" | "EUR" | "GBP" | "CAD" | "AUD" | "JPY" | "INR" | "AED" | "ZAR" | "ZWL" | "NGN" | "KES" | "GHS" | "EGP" | "MAD" | "XOF";
-
-export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  CAD: "CA$",
-  AUD: "A$",
-  JPY: "¥",
-  INR: "₹",
-  AED: "د.إ",
-  ZAR: "R",
-  ZWL: "Z$",
-  NGN: "₦",
-  KES: "KSh",
-  GHS: "₵",
-  EGP: "E£",
-  MAD: "DH",
-  XOF: "CFA"
-};
-
-/**
- * Static units of each currency per 1 USD, for optional conversion only.
- * These are not a live exchange feed. Update ZWL before relying on conversion.
- */
-export const CURRENCY_RATES: Record<CurrencyCode, number> = {
-  USD: 1.0,
-  EUR: 0.92,
-  GBP: 0.79,
-  CAD: 1.37,
-  AUD: 1.51,
-  JPY: 157.8,
-  INR: 83.5,
-  AED: 3.67,
-  ZAR: 18.25,
-  ZWL: 30,
-  NGN: 1500.0,
-  KES: 129.5,
-  GHS: 15.1,
-  EGP: 47.8,
-  MAD: 9.95,
-  XOF: 605.0
-};
+/** Any active ISO 4217 code, plus legacy ZWL. */
+export type CurrencyCode = string;
