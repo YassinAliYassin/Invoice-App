@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -24,6 +25,8 @@ export const SettingsModule: React.FC = () => {
   const { settings, saveSettings, user } = useBusiness();
   const [successMsg, setSuccessMsg] = useState('');
   const [errorLocal, setErrorLocal] = useState('');
+  const [settingsTouched, setSettingsTouched] = useState(false);
+  useUnsavedDraft('settings-editor', settingsTouched);
 
   const [businessName, setBusinessName] = useState(settings.businessName || '');
   const [businessEmail, setBusinessEmail] = useState(settings.businessEmail || user?.email || '');
@@ -131,6 +134,7 @@ export const SettingsModule: React.FC = () => {
         emailjsPublicKey: emailjsPublicKey.trim(),
       });
 
+      setSettingsTouched(false);
       setSuccessMsg('Corporate presets synchronized successfully!');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
@@ -162,7 +166,15 @@ export const SettingsModule: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6 font-sans">
+      <form
+        onSubmit={handleSubmit}
+        onChange={() => setSettingsTouched(true)}
+        onClick={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('button')) setSettingsTouched(true);
+        }}
+        className="flex flex-col gap-6 font-sans"
+      >
         
         {/* Core details row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -1,14 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BusinessProvider, useBusiness } from './context/BusinessContext';
 import { NavProvider, useNav, AppTab } from './context/NavContext';
 import { AuthPage } from './components/AuthPage';
-import { AnalyticsModule } from './components/AnalyticsModule';
-import { InvoiceModule } from './components/InvoiceModule';
-import { QuotationModule } from './components/QuotationModule';
-import { StatementModule } from './components/StatementModule';
-import { InventoryModule } from './components/InventoryModule';
-import { ClientModule } from './components/ClientModule';
-import { SettingsModule } from './components/SettingsModule';
 import { QuickCreateModal } from './components/QuickCreateModal';
 import {
   LayoutDashboard,
@@ -30,6 +23,28 @@ import {
   Sparkles,
   Bell,
 } from 'lucide-react';
+
+const AnalyticsModule = lazy(() =>
+  import('./components/AnalyticsModule').then((mod) => ({ default: mod.AnalyticsModule }))
+);
+const InvoiceModule = lazy(() =>
+  import('./components/InvoiceModule').then((mod) => ({ default: mod.InvoiceModule }))
+);
+const QuotationModule = lazy(() =>
+  import('./components/QuotationModule').then((mod) => ({ default: mod.QuotationModule }))
+);
+const StatementModule = lazy(() =>
+  import('./components/StatementModule').then((mod) => ({ default: mod.StatementModule }))
+);
+const InventoryModule = lazy(() =>
+  import('./components/InventoryModule').then((mod) => ({ default: mod.InventoryModule }))
+);
+const ClientModule = lazy(() =>
+  import('./components/ClientModule').then((mod) => ({ default: mod.ClientModule }))
+);
+const SettingsModule = lazy(() =>
+  import('./components/SettingsModule').then((mod) => ({ default: mod.SettingsModule }))
+);
 
 const LoadingScreen: React.FC = () => (
   <div className="h-screen w-screen flex flex-col items-center justify-center gradient-mesh gap-4">
@@ -341,7 +356,18 @@ const AppShell: React.FC = () => {
               </button>
             </div>
           )}
-          <div className="animate-fade-in max-w-[1400px] mx-auto">{renderModule()}</div>
+          <div className="animate-fade-in max-w-[1400px] mx-auto">
+            <Suspense
+              fallback={
+                <div className="flex items-center gap-2 text-sm text-slate-500 font-medium py-16 justify-center">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                  Loading…
+                </div>
+              }
+            >
+              {renderModule()}
+            </Suspense>
+          </div>
         </div>
       </main>
 

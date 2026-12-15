@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { InventoryItem, CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -9,6 +10,7 @@ export const InventoryModule: React.FC = () => {
   const { inventory, saveInventoryItem, removeInventoryItem, adjustStock, settings } = useBusiness();
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  useUnsavedDraft('inventory-editor', showAddForm);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Form states

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
+import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { Invoice, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RateHint } from './ui/RatePanel';
 import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy } from 'lucide-react';
-import { DocumentTemplates } from './DocumentTemplates';
+import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import {
   generatePaymentReminder,
   sendBusinessEmail,
@@ -77,6 +78,11 @@ export const InvoiceModule: React.FC = () => {
   const [errorLocal, setErrorLocal] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [successLocal, setSuccessLocal] = useState('');
+
+  useUnsavedDraft(
+    'invoice-editor',
+    showAddForm || activePaymentInvoice !== null || aiReminderInvoice !== null
+  );
 
   const flashSuccess = (msg: string) => {
     setSuccessLocal(msg);

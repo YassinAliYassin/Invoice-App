@@ -1,5 +1,9 @@
-import emailjs from '@emailjs/browser';
 import { formatMoney } from './currencies';
+
+async function loadEmailJs() {
+  const mod = await import('@emailjs/browser');
+  return mod.default;
+}
 
 export interface EmailConfig {
   serviceId: string;
@@ -82,6 +86,7 @@ export async function sendBusinessEmail(
   const config = resolveEmailConfig(settings);
   if (config) {
     try {
+      const emailjs = await loadEmailJs();
       await emailjs.send(
         config.serviceId,
         config.templateId,
@@ -132,7 +137,7 @@ export function openMailto(params: SendEmailParams) {
   const href = `mailto:${encodeURIComponent(params.to)}?subject=${encodeURIComponent(
     params.subject
   )}&body=${encodeURIComponent(params.body)}`;
-  window.open(href, '_blank', 'noopener,noreferrer');
+  globalThis.window?.open(href, '_blank', 'noopener,noreferrer');
 }
 
 /** Client-side payment reminder (works without the Express API / static hosting). */
@@ -289,6 +294,7 @@ export const sendInvoiceEmail = async (
   params: Record<string, unknown>
 ) => {
   try {
+    const emailjs = await loadEmailJs();
     const response = await emailjs.send(serviceId, templateId, params, {
       publicKey,
     });

@@ -3,12 +3,10 @@ import { Invoice, Quotation, Client } from '../types';
 import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
 import { useBusiness } from '../context/BusinessContext';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { sendBusinessEmail } from '../utils/email-service';
 import { computeDocumentTotals, lineAmounts } from '../utils/billing';
 
-interface DocumentTemplatesProps {
+export interface DocumentTemplatesProps {
   document: Invoice | Quotation | any;
   type: 'invoice' | 'quotation' | 'statement';
   statementData?: {
@@ -52,6 +50,10 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     if (!element) return;
 
     try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
       const canvas = await html2canvas(element, {
         scale: 2, // Higher quality
         useCORS: true,

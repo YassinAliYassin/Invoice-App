@@ -20,15 +20,15 @@ import {
   saveCachedRateBook,
   staticRateBook,
 } from '../utils/rates';
+import type { FirebaseUser } from '../firebase';
 import {
   auth,
   db,
   isCloudSyncEnabled,
   handleFirestoreError,
   OperationType,
-  FirebaseUser,
   signInWithPopup,
-  GoogleAuthProvider,
+  createGoogleAuthProvider,
   signOut,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
@@ -41,6 +41,7 @@ import {
   deleteDoc,
   doc,
   onSnapshot,
+  ensureFirebase,
 } from '../firebase';
 import {
   getLocalSession,
@@ -232,6 +233,19 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   const [rateStatus, setRateStatus] = useState<'ready' | 'loading' | 'offline'>('ready');
 
   const clearError = () => setErrorLog(null);
+
+  const prepareCloud = async () => {
+    if (!isCloudSyncEnabled || forceLocalAuth) return false;
+    if (!auth || !db) {
+      try {
+        await ensureFirebase();
+      } catch (error) {
+        console.error('Failed to initialize real Firebase:', error);
+        return false;
+      }
+    }
+    return Boolean(auth && db);
+  };
   const repeatLocks = useRef<Set<string>>(new Set());
   const repeatBatches = useRef<Record<string, RepeatBatch>>({});
 
@@ -286,6 +300,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   // --- Auth state ---
   useEffect(() => {
     let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
     // Never block the UI forever if Firebase Auth hangs (missing project config / network)
     const safety = window.setTimeout(() => {
       if (!cancelled) {
@@ -296,12 +311,45 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }, 4000);
 
-    // Restore local session first (works even when Firebase Auth is broken)
+    // Restore local session first (works even when Firebase Auth is broken).
+    // The Firebase SDK is fetched only when cloud sync is configured and there
+    // is no local session to restore.
     const localSession = getLocalSession();
 
-    if (isCloudSyncEnabled && auth && !localSession) {
+    const finishLocal = () => {
+      if (cancelled) return;
+      if (localSession) {
+        setForceLocalAuth(true);
+        setUser(localSession);
+      } else {
+        setUser(null);
+        setLoading(false);
+      }
+      window.clearTimeout(safety);
+    };
+
+    if (!(isCloudSyncEnabled && !localSession)) {
+      finishLocal();
+      return () => {
+        cancelled = true;
+        window.clearTimeout(safety);
+      };
+    }
+
+    void (async () => {
       try {
-        const unsubscribe = onAuthStateChanged(
+        await ensureFirebase();
+      } catch (error) {
+        console.error('Failed to initialize real Firebase:', error);
+      }
+      if (cancelled) return;
+      if (!auth) {
+        setForceLocalAuth(true);
+        finishLocal();
+        return;
+      }
+      try {
+        unsubscribe = onAuthStateChanged(
           auth,
           (firebaseUser) => {
             if (cancelled) return;
@@ -329,35 +377,20 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           }
         );
-        return () => {
-          cancelled = true;
-          window.clearTimeout(safety);
-          unsubscribe();
-        };
       } catch (err) {
         console.error('Auth subscribe failed:', err);
-        window.clearTimeout(safety);
-        setForceLocalAuth(true);
-        setLoading(false);
+        if (!cancelled) {
+          window.clearTimeout(safety);
+          setForceLocalAuth(true);
+          setLoading(false);
+        }
       }
-      return () => {
-        cancelled = true;
-        window.clearTimeout(safety);
-      };
-    }
+    })();
 
-    // Local mode (or restored local session while cloud Auth is unavailable)
-    if (localSession) {
-      setForceLocalAuth(true);
-      setUser(localSession);
-    } else {
-      setUser(null);
-      setLoading(false);
-    }
-    window.clearTimeout(safety);
     return () => {
       cancelled = true;
       window.clearTimeout(safety);
+      unsubscribe?.();
     };
   }, []);
 
@@ -542,7 +575,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthLoading(true);
     setErrorLog(null);
     try {
-      if (isCloudSyncEnabled && auth && !forceLocalAuth) {
+      if (await prepareCloud()) {
         try {
           const cred = await createUserWithEmailAndPassword(
             auth,
@@ -579,7 +612,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthLoading(true);
     setErrorLog(null);
     try {
-      if (isCloudSyncEnabled && auth && !forceLocalAuth) {
+      if (await prepareCloud()) {
         try {
           await signInWithEmailAndPassword(auth, email.trim(), password);
           return;
@@ -620,8 +653,8 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthLoading(true);
     setErrorLog(null);
     try {
-      if (isCloudSyncEnabled && auth && !forceLocalAuth) {
-        const provider = new GoogleAuthProvider();
+      if (await prepareCloud()) {
+        const provider = createGoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
         await signInWithPopup(auth, provider);
         return;
@@ -651,7 +684,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!email.trim()) {
         throw new Error('Please enter your email address.');
       }
-      if (isCloudSyncEnabled && auth && !forceLocalAuth) {
+      if (await prepareCloud()) {
         try {
           await sendPasswordResetEmail(auth, email.trim());
           return 'Password reset email sent. Check your inbox (and spam folder).';
@@ -681,7 +714,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       if (isLocalUser(user) || forceLocalAuth) {
         localSignOut();
         setUser(null);
-      } else if (isCloudSyncEnabled && auth) {
+      } else if (await prepareCloud()) {
         await signOut(auth);
       } else {
         localSignOut();
@@ -712,7 +745,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       createdAt: existing?.createdAt || new Date().toISOString(),
     };
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'clients', entireClient.id), entireClient);
       } catch (err) {
@@ -729,7 +762,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeClient = async (id: string) => {
     const uid = user?.uid || 'local-user';
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'clients', id));
       } catch (err) {
@@ -756,7 +789,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       updatedAt: timestamp,
     };
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'inventory', entireItem.id), entireItem);
       } catch (err) {
@@ -773,7 +806,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeInventoryItem = async (id: string) => {
     const uid = user?.uid || 'local-user';
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'inventory', id));
       } catch (err) {
@@ -797,7 +830,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await updateDoc(doc(db, 'inventory', id), {
           quantity: updatedItem.quantity,
@@ -847,7 +880,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         (item, index) => item.quantity !== inventory[index]?.quantity
       );
       if (changed) {
-        if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+        if ((await prepareCloud()) && user && !isLocalUser(user)) {
           await Promise.all(
             nextInventory.map(async (item) => {
               const previous = inventory.find((row) => row.id === item.id);
@@ -865,7 +898,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'invoices', entireInvoice.id), entireInvoice);
       } catch (err) {
@@ -882,7 +915,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeInvoice = async (id: string) => {
     const uid = user?.uid || 'local-user';
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'invoices', id));
       } catch (err) {
@@ -900,7 +933,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const invoiceDoc = invoices.find((i) => i.id === id);
     if (!invoiceDoc) return;
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await updateDoc(doc(db, 'invoices', id), {
           status,
@@ -942,7 +975,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       updatedAt: timestamp,
     };
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'quotations', entireQuotation.id), entireQuotation);
       } catch (err) {
@@ -966,7 +999,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeQuotation = async (id: string) => {
     const uid = user?.uid || 'local-user';
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'quotations', id));
       } catch (err) {
@@ -987,7 +1020,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const target = quotations.find((q) => q.id === id);
     if (!target) return;
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await updateDoc(doc(db, 'quotations', id), {
           status,
@@ -1082,7 +1115,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       await updateInvoiceStatus(paymentData.invoiceId, nextStatus);
     }
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'payments', entirePayment.id), entirePayment);
       } catch (err) {
@@ -1119,7 +1152,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'payments', id));
       } catch (err) {
@@ -1143,7 +1176,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await setDoc(doc(db, 'settings', uid), entireSettings);
       } catch (err) {
