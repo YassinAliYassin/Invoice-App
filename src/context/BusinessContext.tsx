@@ -188,6 +188,7 @@ const defaultSettings = (uid: string): BusinessSettings => ({
   quotationPrefix: 'QT-',
   nextQuotationNumber: 1,
   paymentInstructions: '',
+  paymentLinkTemplate: '',
 });
 
 function mapFirebaseAuthError(code: string, fallback: string): string {

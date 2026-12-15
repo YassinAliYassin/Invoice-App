@@ -4,7 +4,13 @@ import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
 import { useBusiness } from '../context/BusinessContext';
 import { sendBusinessEmail } from '../utils/email-service';
-import { computeDocumentTotals, lineAmounts } from '../utils/billing';
+import {
+  buildPaymentLink,
+  computeDocumentTotals,
+  lineAmounts,
+  roundMoney,
+  sumPaymentsForInvoice,
+} from '../utils/billing';
 
 export interface DocumentTemplatesProps {
   document: Invoice | Quotation | any;
@@ -37,7 +43,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
   onClose,
   businessProfile
 }) => {
-  const { clients, settings } = useBusiness();
+  const { clients, settings, payments } = useBusiness();
   const [theme, setTheme] = useState<TemplateTheme>('corporate');
   const [accentColor, setAccentColor] = useState(businessProfile.brandColor || '#2563eb');
   const [padding, setPadding] = useState<'normal' | 'compact' | 'spacious'>('normal');
@@ -96,6 +102,9 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     } else {
       body += `Please find your Financial Statement overview below:\nPeriod: ${dateValue}\nOutstanding Balance: ${money(stats.balance)}\n\n`;
     }
+    if (invoicePaymentLink) {
+      body += `Pay online: ${invoicePaymentLink}\n\n`;
+    }
     body += `Kindly export the PDF of your document from your Portal view to view all line items and tax breakdowns.\n\nBest regards,\n${businessProfile.businessName}`;
 
     if (!clientEmail) {
@@ -141,6 +150,9 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     } else {
       msg += `*Period:* ${dateValue}\n`;
       msg += `*Outstanding Balance:* ${money(stats.balance)}\n`;
+    }
+    if (invoicePaymentLink) {
+      msg += `*Pay online:* ${invoicePaymentLink}\n`;
     }
     msg += `\nYou can save this as a PDF or Print directly.`;
     
@@ -215,6 +227,20 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
   };
 
   const stats = getStatementStats();
+  const paidTowardInvoice = isInvoice ? sumPaymentsForInvoice(payments, document?.id || '') : 0;
+  const outstandingBalance = isInvoice
+    ? roundMoney((Number(document?.total) || 0) - paidTowardInvoice, minorUnits(docCurrency))
+    : 0;
+  const invoicePaymentLink =
+    isInvoice && document?.status !== 'paid'
+      ? buildPaymentLink(settings.paymentLinkTemplate, {
+          amount: outstandingBalance,
+          currency: docCurrency,
+          invoiceNumber: document?.invoiceNumber || '',
+          clientEmail: clientEmail || '',
+          clientName: clientName || '',
+        })
+      : null;
 
   return (
     <div className="fixed inset-0 bg-neutral-900/60 backdrop-blur-sm z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
@@ -548,6 +574,19 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                   <p className="text-xs text-zinc-600 leading-relaxed whitespace-pre-line mt-3">
                     <span className="font-bold text-zinc-500">How to pay. </span>
                     {settings.paymentInstructions.trim()}
+                  </p>
+                )}
+                {invoicePaymentLink && (
+                  <p className="text-xs text-zinc-600 leading-relaxed mt-3 break-all">
+                    <span className="font-bold text-zinc-500">Pay online. </span>
+                    <a
+                      href={invoicePaymentLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-blue-700 underline"
+                    >
+                      {invoicePaymentLink}
+                    </a>
                   </p>
                 )}
                 

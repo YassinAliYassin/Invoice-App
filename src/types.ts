@@ -129,6 +129,11 @@ export interface BusinessSettings {
   emailjsPublicKey?: string;
   /** Printed on invoices, for bank, mobile money, or other payment details. */
   paymentInstructions?: string;
+  /**
+   * Optional https URL template for paying an invoice online.
+   * Tokens: {amount} {currency} {invoice} {email} {client}.
+   */
+  paymentLinkTemplate?: string;
   invoicePrefix?: string;
   nextInvoiceNumber?: number;
   quotationPrefix?: string;

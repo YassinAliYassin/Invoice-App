@@ -3,6 +3,8 @@
  * Money is rounded to cents so line totals and payments stay consistent.
  */
 
+import { minorUnits } from './currencies';
+
 export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue';
 
 export interface LineDraft {
@@ -263,6 +265,73 @@ export function seriesAfterUse(prefix: string, start: number, usedNumber: string
   return current;
 }
 
+export interface PaymentLinkFields {
+  amount: number;
+  currency: string;
+  invoiceNumber: string;
+  clientEmail?: string;
+  clientName?: string;
+}
+
+/**
+ * Fill an https payment-link template.
+ * Every token value is URL-encoded. Amount uses the currency's fraction digits.
+ * Returns null unless the amount is positive and the result is an https URL.
+ */
+export function buildPaymentLink(
+  template: string | null | undefined,
+  fields: PaymentLinkFields
+): string | null {
+  const raw = typeof template === 'string' ? template.trim() : '';
+  if (!raw) return null;
+  if (!Number.isFinite(fields.amount) || fields.amount <= 0) return null;
+
+  const digits = minorUnits(fields.currency);
+  const amount = roundMoney(fields.amount, digits);
+  if (!(amount > 0)) return null;
+
+  const invoice = (fields.invoiceNumber || '').trim();
+  const currency = (fields.currency || '').trim();
+  if (!invoice || !currency) return null;
+
+  const values: Record<string, string> = {
+    amount: amount.toFixed(digits),
+    currency,
+    invoice,
+    email: (fields.clientEmail || '').trim(),
+    client: (fields.clientName || '').trim(),
+  };
+
+  const replaced = raw.replace(
+    /\{(amount|currency|invoice|email|client)\}/g,
+    (_match, key: string) => encodeURIComponent(values[key] ?? '')
+  );
+  if (/\{[A-Za-z0-9_]+\}/.test(replaced)) return null;
+
+  try {
+    const parsed = new URL(replaced);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+  } catch {
+    return null;
+  }
+  return replaced;
+}
+
+/** Blank is allowed. Any other value must become an https payment link. */
+export function paymentLinkTemplateError(template: string | null | undefined): string | null {
+  const raw = typeof template === 'string' ? template.trim() : '';
+  if (!raw) return null;
+  const link = buildPaymentLink(raw, {
+    amount: 1,
+    currency: 'USD',
+    invoiceNumber: 'INV-1',
+    clientEmail: 'client@example.com',
+    clientName: 'Client',
+  });
+  if (link) return null;
+  return 'Online payment link must be an https URL.';
+}
+
 export function buildShareSummary(input: {
   kind: 'Invoice' | 'Quotation' | 'Receipt';
   number: string;
@@ -273,6 +342,7 @@ export function buildShareSummary(input: {
   dateLabel: string;
   dateValue: string;
   paymentInstructions?: string;
+  paymentLink?: string | null;
 }): string {
   const lines = [
     `${input.businessName} — ${input.kind} ${input.number}`,
@@ -282,6 +352,8 @@ export function buildShareSummary(input: {
   ];
   const instructions = input.paymentInstructions?.trim();
   if (instructions) lines.push('', 'How to pay:', instructions);
+  const link = input.paymentLink?.trim();
+  if (link) lines.push('', `Pay online: ${link}`);
   lines.push('', 'Sent from Invoicestack.');
   return lines.join('\n');
 }
