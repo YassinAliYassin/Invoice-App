@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { Quotation, InvoiceItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { computeDocumentTotals, rateOr, validateDocumentDraft } from '../utils/billing';
 import {
   Plus,
   Trash2,
@@ -65,7 +66,7 @@ export const QuotationModule: React.FC = () => {
       description: '',
       quantity: 1,
       price: 0,
-      taxRate: settings.defaultTaxRate || 10,
+      taxRate: rateOr(settings.defaultTaxRate, 10),
     },
   ]);
   const [errorLocal, setErrorLocal] = useState('');
@@ -94,7 +95,7 @@ export const QuotationModule: React.FC = () => {
       ...updated[index],
       description: item.name,
       price: item.price,
-      taxRate: item.taxRate || 10,
+      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 10)),
       sku: item.sku,
     };
     setLineItems(updated);
@@ -108,7 +109,7 @@ export const QuotationModule: React.FC = () => {
         description: '',
         quantity: 1,
         price: 0,
-        taxRate: settings.defaultTaxRate || 10,
+        taxRate: rateOr(settings.defaultTaxRate, 10),
       },
     ]);
   };
@@ -143,7 +144,7 @@ export const QuotationModule: React.FC = () => {
         description: '',
         quantity: 1,
         price: 0,
-        taxRate: settings.defaultTaxRate || 10,
+        taxRate: rateOr(settings.defaultTaxRate, 10),
       },
     ]);
     setShowAddForm(false);
@@ -178,7 +179,7 @@ export const QuotationModule: React.FC = () => {
               description: '',
               quantity: 1,
               price: 0,
-              taxRate: settings.defaultTaxRate || 10,
+              taxRate: rateOr(settings.defaultTaxRate, 10),
             },
           ]
     );
@@ -190,47 +191,52 @@ export const QuotationModule: React.FC = () => {
     e.preventDefault();
     setErrorLocal('');
 
-    if (!clientId) {
-      setErrorLocal('Please pick a registered client for this quotation.');
+    const draft = validateDocumentDraft({
+      clientId,
+      number: quoteNumber,
+      numberLabel: 'Quotation number',
+      issueDate,
+      endDate: expiryDate,
+      endLabel: 'Expiry date',
+      items: lineItems,
+    });
+    if (draft.error) {
+      setErrorLocal(draft.error);
       return;
     }
 
     const client = clients.find((c) => c.id === clientId);
-    if (!client) return;
+    if (!client) {
+      setErrorLocal('That client is no longer on file.');
+      return;
+    }
 
-    const validatedItems = lineItems.filter(
-      (i) => i.description && i.quantity > 0 && i.price >= 0
+    const duplicateNumber = quotations.some(
+      (quote) =>
+        quote.id !== editingId &&
+        quote.quotationNumber.trim().toLowerCase() === quoteNumber.trim().toLowerCase()
     );
-    if (validatedItems.length === 0) {
-      setErrorLocal('Add at least 1 valid line item.');
+    if (duplicateNumber) {
+      setErrorLocal('That quotation number is already in use.');
       return;
     }
 
     try {
-      let subtotal = 0;
-      let taxAmount = 0;
-      validatedItems.forEach((item) => {
-        const itemSub = item.quantity * item.price;
-        subtotal += itemSub;
-        taxAmount += itemSub * (item.taxRate / 100);
-      });
-
+      const totals = computeDocumentTotals(draft.items);
       const existing = editingId
         ? quotations.find((q) => q.id === editingId)
         : null;
 
       await saveQuotation({
         id: editingId || 'quote_' + Date.now().toString(),
-        quotationNumber: quoteNumber,
+        quotationNumber: quoteNumber.trim(),
         clientId,
         clientName: client.name,
         clientEmail: client.email,
         issueDate,
         expiryDate,
-        items: validatedItems,
-        subtotal,
-        taxAmount,
-        total: subtotal + taxAmount,
+        items: draft.items,
+        ...totals,
         currency,
         status: (existing?.status || 'draft') as Quotation['status'],
         notes,
@@ -477,7 +483,7 @@ ${settings.businessPhone || ''}
       {showAddForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-white border border-zinc-150 rounded-lg p-6 shadow-sm flex flex-col gap-4 max-w-4xl"
+          className="bg-white border border-zinc-100 rounded-lg p-6 shadow-sm flex flex-col gap-4 max-w-4xl"
         >
           <h3 className="text-sm font-bold text-zinc-800 uppercase tracking-wider mb-2">
             {editingId ? 'Edit Quotation' : 'New Quotation'}
@@ -572,7 +578,7 @@ ${settings.businessPhone || ''}
             </div>
           </div>
 
-          <div className="border border-zinc-150 rounded-lg p-4 bg-zinc-50/50 mt-2 flex flex-col gap-3">
+          <div className="border border-zinc-100 rounded-lg p-4 bg-zinc-50/50 mt-2 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b pb-2">
               <h4 className="text-xs font-bold text-zinc-500 uppercase tracking-wider font-mono">
                 Quotation line items
@@ -719,7 +725,7 @@ ${settings.businessPhone || ''}
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-550 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
+              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
             >
               <X className="w-3.5 h-3.5" />
               Cancel
@@ -789,7 +795,7 @@ ${settings.businessPhone || ''}
                       q.status === 'accepted'
                         ? 'bg-emerald-50 border-emerald-100 text-emerald-700'
                         : q.status === 'declined'
-                          ? 'bg-red-50 border-red-100 text-red-650'
+                          ? 'bg-red-50 border-red-100 text-red-600'
                           : q.status === 'sent'
                             ? 'bg-blue-50 border-blue-100 text-blue-600'
                             : 'bg-slate-50 border-slate-200 text-slate-500'
@@ -848,7 +854,7 @@ ${settings.businessPhone || ''}
                 <span className="text-[9px] uppercase font-mono font-semibold text-slate-400 tracking-wider">
                   Line items
                 </span>
-                <p className="truncate font-sans mt-0.5 text-slate-650">
+                <p className="truncate font-sans mt-0.5 text-slate-600">
                   {q.items
                     .map((item) => `${item.description} (x${item.quantity})`)
                     .join(', ')}
@@ -891,7 +897,7 @@ ${settings.businessPhone || ''}
                   </button>
                   <button
                     onClick={() => updateQuotationStatus(q.id, 'declined')}
-                    className="flex-1 min-w-[80px] bg-red-50 border border-red-100 hover:bg-red-100 text-red-650 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                    className="flex-1 min-w-[80px] bg-red-50 border border-red-100 hover:bg-red-100 text-red-600 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     Decline
@@ -902,7 +908,7 @@ ${settings.businessPhone || ''}
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
                   onClick={() => setSelectedQuoteForPreview(q)}
-                  className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-250 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer font-sans"
+                  className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer font-sans"
                 >
                   <FileText className="w-4 h-4" />
                   Preview &amp; Print

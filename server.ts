@@ -2,6 +2,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
+import { CURRENCY_SYMBOLS, CurrencyCode } from "./src/types";
 
 dotenv.config();
 
@@ -26,10 +27,8 @@ async function startServer() {
         return res.status(400).json({ error: "Missing required invoice or client details" });
       }
 
-      const currencySymbol = invoice.currency === "USD" ? "$" : 
-                            invoice.currency === "EUR" ? "€" : 
-                            invoice.currency === "GBP" ? "£" : 
-                            invoice.currency;
+      const currencySymbol =
+        CURRENCY_SYMBOLS[invoice.currency as CurrencyCode] || `${invoice.currency} `;
 
       const daysOverdue = invoice.dueDate ? 
         Math.floor((Date.now() - new Date(invoice.dueDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;

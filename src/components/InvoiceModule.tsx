@@ -9,6 +9,14 @@ import {
   isEmailConfigured,
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
+import {
+  computeDocumentTotals,
+  rateOr,
+  roundMoney,
+  sumPaymentsForInvoice,
+  validateDocumentDraft,
+  validatePaymentAmount,
+} from '../utils/billing';
 
 export const InvoiceModule: React.FC = () => {
   const {
@@ -37,7 +45,7 @@ export const InvoiceModule: React.FC = () => {
   const [currency, setCurrency] = useState<CurrencyCode>(settings.defaultCurrency as CurrencyCode || 'USD');
   const [notes, setNotes] = useState('');
   const [lineItems, setLineItems] = useState<InvoiceItem[]>([
-    { id: "1", description: "", quantity: 1, price: 0, taxRate: settings.defaultTaxRate || 10 }
+    { id: "1", description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }
   ]);
 
   // Payment record subform modal state
@@ -54,6 +62,7 @@ export const InvoiceModule: React.FC = () => {
   const [emailStatusMessage, setEmailStatusMessage] = useState('');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [errorLocal, setErrorLocal] = useState('');
+  const [paymentError, setPaymentError] = useState('');
   const [successLocal, setSuccessLocal] = useState('');
 
   const flashSuccess = (msg: string) => {
@@ -79,14 +88,14 @@ export const InvoiceModule: React.FC = () => {
       ...updated[index],
       description: item.name,
       price: item.price,
-      taxRate: item.taxRate || 10,
+      taxRate: rateOr(item.taxRate, rateOr(settings.defaultTaxRate, 10)),
       sku: item.sku
     };
     setLineItems(updated);
   };
 
   const addLine = () => {
-    setLineItems([...lineItems, { id: Date.now().toString(), description: "", quantity: 1, price: 0, taxRate: 10 }]);
+    setLineItems([...lineItems, { id: Date.now().toString(), description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]);
   };
 
   const removeLine = (index: number) => {
@@ -110,7 +119,7 @@ export const InvoiceModule: React.FC = () => {
     setDueDate(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
     setNotes('');
-    setLineItems([{ id: '1', description: '', quantity: 1, price: 0, taxRate: settings.defaultTaxRate || 10 }]);
+    setLineItems([{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]);
     setShowAddForm(false);
     setErrorLocal('');
   };
@@ -135,7 +144,7 @@ export const InvoiceModule: React.FC = () => {
     setLineItems(
       inv.items.length
         ? inv.items
-        : [{ id: '1', description: '', quantity: 1, price: 0, taxRate: settings.defaultTaxRate || 10 }]
+        : [{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 10) }]
     );
     setShowAddForm(true);
     setErrorLocal('');
@@ -145,43 +154,50 @@ export const InvoiceModule: React.FC = () => {
     e.preventDefault();
     setErrorLocal('');
 
-    if (!clientId) {
-      setErrorLocal('Please pick a registered customer.');
+    const draft = validateDocumentDraft({
+      clientId,
+      number: invoiceNumber,
+      numberLabel: 'Invoice number',
+      issueDate,
+      endDate: dueDate,
+      endLabel: 'Due date',
+      items: lineItems,
+    });
+    if (draft.error) {
+      setErrorLocal(draft.error);
       return;
     }
 
     const client = clients.find(c => c.id === clientId);
-    if (!client) return;
+    if (!client) {
+      setErrorLocal('That client is no longer on file.');
+      return;
+    }
 
-    const validatedItems = lineItems.filter(i => i.description && i.quantity > 0 && i.price >= 0);
-    if (validatedItems.length === 0) {
-      setErrorLocal('Add at least 1 valid line item.');
+    const duplicateNumber = invoices.some(
+      (invoice) =>
+        invoice.id !== editingId &&
+        invoice.invoiceNumber.trim().toLowerCase() === invoiceNumber.trim().toLowerCase()
+    );
+    if (duplicateNumber) {
+      setErrorLocal('That invoice number is already in use.');
       return;
     }
 
     try {
-      let subtotal = 0;
-      let taxAmount = 0;
-      validatedItems.forEach(item => {
-        const itemSub = item.quantity * item.price;
-        subtotal += itemSub;
-        taxAmount += itemSub * (item.taxRate / 100);
-      });
-
+      const totals = computeDocumentTotals(draft.items);
       const existing = editingId ? invoices.find((i) => i.id === editingId) : null;
 
       const invoicePayload = {
         id: editingId || 'inv_' + Date.now().toString(),
-        invoiceNumber,
+        invoiceNumber: invoiceNumber.trim(),
         clientId,
         clientName: client.name,
         clientEmail: client.email,
         issueDate,
         dueDate,
-        items: validatedItems,
-        subtotal,
-        taxAmount,
-        total: subtotal + taxAmount,
+        items: draft.items,
+        ...totals,
         currency,
         status: (existing?.status || 'draft') as Invoice['status'],
         notes
@@ -340,7 +356,16 @@ export const InvoiceModule: React.FC = () => {
   // Save payments registry
   const handleAddPaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activePaymentInvoice || payAmount <= 0) return;
+    setPaymentError('');
+    if (!activePaymentInvoice) return;
+
+    const alreadyPaid = sumPaymentsForInvoice(payments, activePaymentInvoice.id);
+    const remaining = roundMoney(activePaymentInvoice.total - alreadyPaid);
+    const problem = validatePaymentAmount(payAmount, remaining);
+    if (problem) {
+      setPaymentError(problem);
+      return;
+    }
 
     try {
       await recordPayment({
@@ -359,8 +384,10 @@ export const InvoiceModule: React.FC = () => {
       setActivePaymentInvoice(null);
       setPayAmount(0);
       setPayRef('');
+      setPaymentError('');
+      flashSuccess(`Payment recorded on ${activePaymentInvoice.invoiceNumber}.`);
     } catch (err: any) {
-      setErrorLocal(err.message || "Recording payment failed");
+      setPaymentError(err.message || "Recording payment failed");
     }
   };
 
@@ -510,7 +537,7 @@ export const InvoiceModule: React.FC = () => {
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Add registered catalog item</span>
                   <select
                     onChange={(e) => handleItemSelect(idx, e.target.value)}
-                    className="border border-slate-205 bg-white rounded-lg p-1.5 text-xs outline-none cursor-pointer"
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none cursor-pointer"
                     defaultValue=""
                   >
                     <option value="">-- Choose Catalog Preset --</option>
@@ -532,18 +559,18 @@ export const InvoiceModule: React.FC = () => {
                     value={line.description}
                     onChange={(e) => handleLineValueChange(idx, 'description', e.target.value)}
                     placeholder="E.g. Full Cloud Setup Services"
-                    className="border border-slate-205 bg-white rounded-lg p-1.5 text-xs outline-none focus:border-blue-500"
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none focus:border-blue-500"
                     required
                   />
                 </div>
 
                 <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
-                  <span className="text-[10px] font-semibold text-slate-450 font-mono uppercase">Qty *</span>
+                  <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Qty *</span>
                   <input
                     type="number"
                     value={line.quantity}
                     onChange={(e) => handleLineValueChange(idx, 'quantity', parseInt(e.target.value) || 0)}
-                    className="border border-slate-205 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
                     required
                   />
                 </div>
@@ -555,7 +582,7 @@ export const InvoiceModule: React.FC = () => {
                     value={line.price || ''}
                     onChange={(e) => handleLineValueChange(idx, 'price', parseFloat(e.target.value) || 0)}
                     placeholder="100.00"
-                    className="border border-slate-205 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-right focus:border-blue-500"
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-right focus:border-blue-500"
                     required
                   />
                 </div>
@@ -566,7 +593,7 @@ export const InvoiceModule: React.FC = () => {
                     type="number"
                     value={line.taxRate}
                     onChange={(e) => handleLineValueChange(idx, 'taxRate', parseInt(e.target.value) || 0)}
-                    className="border border-slate-205 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
+                    className="border border-slate-200 bg-white rounded-lg p-1.5 text-xs outline-none font-mono text-center focus:border-blue-500"
                   />
                 </div>
 
@@ -591,7 +618,7 @@ export const InvoiceModule: React.FC = () => {
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Full payment due in 15 business days. Please wire transfers strictly to routing check number."
               rows={2}
-              className="border border-slate-205 bg-slate-50 hover:bg-white focus:bg-white rounded p-2 text-xs outline-none focus:border-blue-500 transition-all resize-none font-sans"
+              className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded p-2 text-xs outline-none focus:border-blue-500 transition-all resize-none font-sans"
             />
           </div>
 
@@ -599,7 +626,7 @@ export const InvoiceModule: React.FC = () => {
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-550 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
+              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
             >
               <X className="w-3.5 h-3.5" />
               Cancel
@@ -647,9 +674,8 @@ export const InvoiceModule: React.FC = () => {
       {/* Directory of Invoices */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredInvoices.map((i) => {
-          const registeredPayments = payments.filter(p => p.invoiceId === i.id);
-          const totalPaid = registeredPayments.reduce((sum, p) => sum + p.amount, 0);
-          const outstandingBal = i.total - totalPaid;
+          const totalPaid = sumPaymentsForInvoice(payments, i.id);
+          const outstandingBal = roundMoney(i.total - totalPaid);
           const isOverdue = new Date(i.dueDate) < new Date() && i.status !== 'paid';
 
           return (
@@ -669,7 +695,7 @@ export const InvoiceModule: React.FC = () => {
                       isOverdue || i.status === 'overdue' ? 'bg-red-50 border-red-100 text-red-600' :
                       totalPaid > 0 && outstandingBal > 0 ? 'bg-amber-50 border-amber-100 text-amber-700' :
                       i.status === 'sent' ? 'bg-blue-50 border-blue-100 text-blue-600' :
-                      'bg-slate-50 border-slate-205 text-slate-500'
+                      'bg-slate-50 border-slate-200 text-slate-500'
                     }`}>
                       {i.status === 'paid'
                         ? 'Paid'
@@ -712,7 +738,7 @@ export const InvoiceModule: React.FC = () => {
                   <p className="text-[10px] text-slate-400 uppercase font-mono tracking-wider">CLIENT ACCOUNT</p>
                   <h4 className="font-bold text-sm text-slate-800 leading-tight">{i.clientName}</h4>
                   <p className="text-xs text-slate-500 truncate mt-0.5">{i.clientEmail}</p>
-                  <p className="text-[10px] text-slate-400 font-mono mt-1">DUE DATE: <strong className="text-slate-650">{i.dueDate}</strong></p>
+                  <p className="text-[10px] text-slate-400 font-mono mt-1">DUE DATE: <strong className="text-slate-600">{i.dueDate}</strong></p>
                 </div>
 
                 {/* Amount detail list */}
@@ -723,7 +749,7 @@ export const InvoiceModule: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[9px] uppercase text-slate-400 font-semibold font-mono tracking-wider">Paid</span>
-                    <p className="font-mono text-xs font-bold text-emerald-605">{i.currency} {totalPaid.toFixed(2)}</p>
+                    <p className="font-mono text-xs font-bold text-emerald-600">{i.currency} {totalPaid.toFixed(2)}</p>
                   </div>
                   <div>
                     <span className="text-[9px] uppercase text-slate-400 font-semibold font-mono tracking-wider">Balance</span>
@@ -800,7 +826,7 @@ export const InvoiceModule: React.FC = () => {
         {filteredInvoices.length === 0 && (
           <div className="col-span-full border-2 border-dashed border-zinc-200 rounded-lg p-12 text-center flex flex-col items-center justify-center gap-2 bg-zinc-50/50">
             <FileText className="w-8 h-8 text-zinc-300" />
-            <h5 className="font-bold text-zinc-750">No Invoices Located</h5>
+            <h5 className="font-bold text-zinc-700">No Invoices Located</h5>
             <p className="text-xs leading-normal max-w-sm text-zinc-400">Generate professional billing statements with automated calculations of taxes and discounts for corporate registers.</p>
           </div>
         )}
@@ -808,37 +834,53 @@ export const InvoiceModule: React.FC = () => {
 
       {/* 1. Record Payment Popup Dialog Modal */}
       {activePaymentInvoice && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-sm shadow-2xl flex flex-col gap-4">
             <div className="flex justify-between items-start">
               <div>
                 <h3 className="font-bold text-base text-slate-900">Record Credit Transaction</h3>
                 <p className="text-xs text-slate-500 mt-0.5 font-sans">Recording funds received toward Invoice {activePaymentInvoice.invoiceNumber}</p>
               </div>
-              <button onClick={() => setActivePaymentInvoice(null)} className="text-slate-400 hover:text-slate-650 font-bold cursor-pointer">
+              <button onClick={() => setActivePaymentInvoice(null)} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleAddPaymentSubmit} className="flex flex-col gap-3">
+              <p className="text-xs text-slate-500">
+                Remaining balance:{' '}
+                <strong className="text-slate-800 font-mono">
+                  {roundMoney(
+                    activePaymentInvoice.total -
+                      sumPaymentsForInvoice(payments, activePaymentInvoice.id)
+                  ).toFixed(2)}{' '}
+                  {activePaymentInvoice.currency}
+                </strong>
+              </p>
+              {paymentError && (
+                <div className="bg-red-50 border border-red-200 text-red-600 rounded p-3 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{paymentError}</span>
+                </div>
+              )}
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-mono font-medium text-slate-505">Amount Received ({activePaymentInvoice.currency}) *</label>
+                <label className="text-xs font-mono font-medium text-slate-500">Amount Received ({activePaymentInvoice.currency}) *</label>
                 <input
                   type="number"
                   step="0.01"
                   value={payAmount || ''}
                   onChange={(e) => setPayAmount(parseFloat(e.target.value) || 0)}
-                  className="border border-slate-205 bg-slate-50 focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+                  className="border border-slate-200 bg-slate-50 focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
                   required
                 />
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-mono font-medium text-slate-505">Payment Methodology</label>
+                <label className="text-xs font-mono font-medium text-slate-500">Payment Methodology</label>
                 <select
                   value={payMethod}
                   onChange={(e) => setPayMethod(e.target.value)}
-                  className="border border-slate-205 bg-slate-50 rounded-lg p-2 text-xs"
+                  className="border border-slate-200 bg-slate-50 rounded-lg p-2 text-xs"
                 >
                   <option value="Bank Transfer">Bank Wire Transfer</option>
                   <option value="Cash">Cash Ledger</option>
@@ -848,13 +890,13 @@ export const InvoiceModule: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-mono font-medium text-slate-505">Transaction Reference Code / Memo</label>
+                <label className="text-xs font-mono font-medium text-slate-500">Transaction Reference Code / Memo</label>
                 <input
                   type="text"
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
                   placeholder="TXN-9012384"
-                  className="border border-slate-205 bg-slate-50 focus:bg-white rounded-lg p-2.5 text-xs font-mono"
+                  className="border border-slate-200 bg-slate-50 focus:bg-white rounded-lg p-2.5 text-xs font-mono"
                 />
               </div>
 
@@ -862,7 +904,7 @@ export const InvoiceModule: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActivePaymentInvoice(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-xs text-slate-500 hover:bg-slate-55 cursor-pointer"
+                  className="px-4 py-2 border border-slate-200 rounded-lg text-xs text-slate-500 hover:bg-slate-50 cursor-pointer"
                 >
                   Close
                 </button>
@@ -880,7 +922,7 @@ export const InvoiceModule: React.FC = () => {
 
       {/* 2. Smart Overdue Email Reminder Assistant Drawer */}
       {aiReminderInvoice && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 font-sans">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-sans">
           <div className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-2xl shadow-2xl flex flex-col gap-4">
             <div className="flex justify-between items-start border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
@@ -890,7 +932,7 @@ export const InvoiceModule: React.FC = () => {
                   <p className="text-xs text-slate-500">Overdue Reminders dynamically customized based on invoice specifics.</p>
                 </div>
               </div>
-              <button onClick={() => setAiReminderInvoice(null)} className="text-slate-400 hover:text-slate-655 font-bold cursor-pointer">
+              <button onClick={() => setAiReminderInvoice(null)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">
                 ✕
               </button>
             </div>
@@ -913,7 +955,7 @@ export const InvoiceModule: React.FC = () => {
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-slate-400 font-mono">Dispatched Destination:</span>
-                <p className="text-xs font-bold text-slate-750">{aiReminderInvoice.clientEmail}</p>
+                <p className="text-xs font-bold text-slate-700">{aiReminderInvoice.clientEmail}</p>
               </div>
 
               {isAiDrafting ? (
@@ -929,7 +971,7 @@ export const InvoiceModule: React.FC = () => {
                       type="text"
                       value={aiDraftSubject}
                       onChange={(e) => setAiDraftSubject(e.target.value)}
-                      className="border border-slate-205 rounded-lg p-2 text-xs font-bold outline-none font-sans focus:border-blue-500 hover:border-slate-300"
+                      className="border border-slate-200 rounded-lg p-2 text-xs font-bold outline-none font-sans focus:border-blue-500 hover:border-slate-300"
                     />
                   </div>
 
@@ -939,7 +981,7 @@ export const InvoiceModule: React.FC = () => {
                       value={aiDraftBody}
                       onChange={(e) => setAiDraftBody(e.target.value)}
                       rows={10}
-                      className="border border-slate-205 rounded-lg p-2.5 text-xs outline-none font-mono leading-relaxed whitespace-pre focus:border-blue-500 hover:border-slate-300"
+                      className="border border-slate-200 rounded-lg p-2.5 text-xs outline-none font-mono leading-relaxed whitespace-pre focus:border-blue-500 hover:border-slate-300"
                     />
                   </div>
                 </div>

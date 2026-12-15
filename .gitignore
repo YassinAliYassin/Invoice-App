@@ -9,3 +9,6 @@ coverage/
 
 # Firebase CLI local cache
 .firebase/
+
+# Wrangler local cache
+.wrangler/

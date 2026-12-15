@@ -23,7 +23,8 @@ import {
   getDoc,
   onSnapshot,
 } from 'firebase/firestore';
-import firebaseConfig from './firebase-applet-config.json';
+import firebaseFile from './firebase-applet-config.json';
+import { resolveFirebaseConfig } from './utils/firebase-config';
 
 export enum OperationType {
   CREATE = 'create',
@@ -46,22 +47,17 @@ export interface FirestoreErrorInfo {
   };
 }
 
-// Check if credentials are correct or placeholder
-const isRealFirebase =
-  firebaseConfig &&
-  !(firebaseConfig as { isPlaceholder?: boolean }).isPlaceholder &&
-  firebaseConfig.apiKey !== 'placeholder-api-key';
+const firebaseConfig = resolveFirebaseConfig(import.meta.env, firebaseFile);
+const isRealFirebase = firebaseConfig !== null;
 
 let app: ReturnType<typeof initializeApp> | null = null;
 let database: ReturnType<typeof getFirestore> | null = null;
 let firebaseAuth: ReturnType<typeof getAuth> | null = null;
 
-if (isRealFirebase) {
+if (firebaseConfig) {
   try {
     app = initializeApp(firebaseConfig);
-    const dbId =
-      (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-      '(default)';
+    const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
     database = getFirestore(app, dbId);
     firebaseAuth = getAuth(app);
     console.log('Firebase initialized successfully with config:', firebaseConfig.projectId);

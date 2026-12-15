@@ -1,76 +1,74 @@
 # Deploy Invoicestack
 
-## Prerequisites
+The recommended free host is **Cloudflare Pages**. The production app is the Vite build in `dist/`. It does not need the Express server, Cloud Functions, or a database.
 
-- Node.js 18+
-- Firebase CLI (`npm i -g firebase-tools`)
-- Logged in: `firebase login`
-- Project: `invoice-stack-yassin-app` (see `.firebaserc`)
+## Cloudflare Pages
 
-## Firebase Auth (required for cloud accounts)
+Build command: `npm run build:client`  
+Output directory: `dist`  
+Config: `wrangler.toml`, `public/_redirects`, `public/_headers`
 
-1. [Firebase Console](https://console.firebase.google.com/) → project **invoice-stack-yassin-app**
-2. **Authentication → Sign-in method**
-3. Enable **Email/Password**
-4. Optionally enable **Google**
-5. Add production domain under **Authorized domains**
+### From the Cloudflare dashboard
 
-## EmailJS (optional, real outbound email)
+1. https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+2. Select this repository.
+3. Set:
+   - Framework preset: Vite
+   - Build command: `npm run build:client`
+   - Build output directory: `dist`
+4. Add build environment variables only if you want Firebase or EmailJS. Names are listed in the README. Values are public in the browser bundle (`VITE_*`).
+5. Deploy. The site is served at `https://<project>.pages.dev`.
 
-1. Sign up at [emailjs.com](https://www.emailjs.com/)
-2. Add an **Email Service** (Gmail, Outlook, etc.)
-3. Create a **Template** with variables:
-   - `{{to_email}}`
-   - `{{to_name}}`
-   - `{{from_name}}`
-   - `{{subject}}`
-   - `{{message}}`
-4. Copy **Service ID**, **Template ID**, **Public Key**
-5. Either:
-   - Paste them in **Corporate settings → Email Delivery**, or
-   - Set in `.env` / hosting env:
-     ```
-     VITE_EMAILJS_SERVICE_ID=service_xxx
-     VITE_EMAILJS_TEMPLATE_ID=template_xxx
-     VITE_EMAILJS_PUBLIC_KEY=xxx
-     ```
-6. Rebuild after changing `VITE_*` env vars (`npm run build:client`)
-
-Without EmailJS, **Send** still works via the user’s mail app (`mailto:`).
-
-## Deploy to Firebase Hosting
+### From your machine
 
 ```bash
-cd Invoice-App
-npm install
-npm run deploy
+npm ci
+npm run build:client
+npx wrangler login
+npx wrangler pages deploy dist --project-name invoicestack
 ```
 
-This builds the Vite client into `dist/` and deploys **hosting + Firestore rules**.
+`wrangler.toml` sets `pages_build_output_dir = "dist"`, so the output path matches the dashboard setting.
 
-Hosting-only:
+No env vars are required for a working public site. Accounts and invoices stay in each visitor's browser.
+
+## Optional: Firebase cloud sync
+
+Use this only if you want accounts and data shared across devices. The Firebase Spark plan is separate from Cloudflare.
+
+Set these build variables (Pages environment, or `.env` before `npm run build:client`):
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_APP_ID`
+
+Optional: `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_FIRESTORE_DATABASE_ID`.
+
+Then:
+
+1. Firebase console → Authentication → enable **Email/Password**. Enable **Google** if you want that button to work.
+2. Authentication → Settings → Authorized domains → add your `pages.dev` domain (and any custom domain).
+3. Deploy rules (does not deploy the website):
 
 ```bash
-npm run deploy:hosting
+npx firebase-tools login
+npx firebase-tools deploy --only firestore:rules
 ```
 
-Firestore rules only:
+The checked-in `src/firebase-applet-config.json` is a placeholder. Cloud sync stays off until the env vars above are present at build time.
+
+## Optional: EmailJS
+
+Set `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`, and `VITE_EMAILJS_PUBLIC_KEY`, then rebuild. Template variables used by the app: `to_email`, `to_name`, `from_name`, `subject`, `message`. Without EmailJS, Send opens a `mailto:` link.
+
+## Local production server
+
+Only needed if you want the Express routes on port 3001:
 
 ```bash
-npm run deploy:rules
+npm run build
+npm start
 ```
 
-After deploy, the app is served as a static SPA. Reminder drafting and financial advice run **in the browser** (no Express required). For local API routes (`/api/*`), use:
-
-```bash
-npm run build && npm start
-# http://localhost:3001
-```
-
-## Production checklist
-
-- [ ] Email/Password auth enabled
-- [ ] Hosting domain authorized for Firebase Auth
-- [ ] Firestore rules deployed
-- [ ] EmailJS configured (optional)
-- [ ] Company profile filled in Settings after first login
+That process is not part of the Cloudflare Pages deploy.

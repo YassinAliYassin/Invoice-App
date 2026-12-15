@@ -1,203 +1,112 @@
 # Invoicestack
 
-> **Modern billing OS for SMEs** — a full-featured invoicing, quotations, inventory, client management, statements, and analytics suite.
+Invoicestack is a billing app for a small business. It covers invoices, quotations, clients, inventory, statements, and a simple dashboard. Data stays in the browser by default, so the public site works with no database and no API keys. Optional Firebase turns on multi-device sync. Optional EmailJS sends mail in one click; otherwise Send opens the user's own mail app.
 
-![Invoicestack Dashboard](https://via.placeholder.com/800x400?text=Invoicestack+Dashboard+Preview)
+## Run locally
 
-Built for African businesses (Zimbabwe focus) with a **local-first** architecture and optional **Firebase cloud sync**. Agent-AI-ready (Hermes / SolidAI).
-
----
-
-## Features
-
-### Core modules
-
-- **Invoices** — create, edit, send, mark paid/overdue, partial payments, PDF export, email.
-- **Quotations** — proposals, convert to invoice, status tracking.
-- **Clients** — full CRM directory with history.
-- **Inventory** — products/services, stock tracking, auto-adjust.
-- **Statements** — client ledgers & payment history.
-- **Analytics** — dashboards, insights, revenue trends, open items.
-- **Settings** — branding, tax rates, currency (ZWL/USD), EmailJS config.
-
-### Auth & sync
-
-- Email/password + Google signup/login.
-- Local browser vault (no Firebase) **or** full Firestore cloud sync.
-- Multi-user isolation.
-
-### Email & documents
-
-- EmailJS one-click send (or `mailto:` fallback).
-- Professional PDF generation with company branding.
-- Quick-create modal (press **C** anywhere).
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 19, Vite, TypeScript |
-| Styling | Tailwind CSS, Lucide icons, Motion |
-| Backend | Express + `tsx` (dev) / esbuild (prod) |
-| Data / auth | Firebase (Auth + Firestore) + localStorage |
-| Documents | jsPDF + html2canvas |
-| Email | EmailJS |
-| Cloud functions | `functions/` (firebase-admin + firebase-functions) |
-
----
-
-## Architecture
-
-```mermaid
-flowchart TB
-    subgraph Client["React SPA"]
-        A[AuthPage]
-        B[Feature modules]
-        C[Context & UI primitives]
-    end
-
-    subgraph Store["Persistence"]
-        D[(localStorage)]
-        E[(Firestore)]
-    end
-
-    F[Express server: routes / API] --> G[(Remote services)]
-    H[Cloud Functions<br/>firebase-admin]
-
-    A --> B
-    B --> C
-    B <--> D
-    B <--> E
-    B --> F
-    H --> E
-```
-
-Invoicestack runs fully **local-first** (localStorage) and upgrades to real
-multi-device sync when Firebase is configured. The Express server powers the
-local API; Cloud Functions handle server-side behaviour in production.
-
----
-
-## Getting started
-
-### Prerequisites
-
-- Node.js 18+ (20 recommended)
-- npm
-- (Optional) Firebase project for cloud sync
-
-### Install & run locally
+Requirements: Node.js 20 or 22, and npm.
 
 ```bash
 git clone https://github.com/YassinAliYassin/Invoice-App.git
 cd Invoice-App
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://localhost:3001
-
-### Build & deploy
+Open http://localhost:3001 and create an account on the sign-in screen. That account and its invoices live in this browser only until Firebase is configured.
 
 ```bash
-npm run build          # client + server bundle
-npm run build:client   # static SPA (Firebase/Vercel)
-npm run deploy         # build + Firebase hosting + rules
-npm run deploy:rules   # deploy Firestore rules
+npm test          # unit tests
+npm run lint      # TypeScript check
+npm run build:client   # static site in dist/
 ```
 
-### Quality checks
+`npm run build` also bundles the optional Express server (`dist/server.cjs`). The public site does not need that server. Reminder text and dashboard advice are generated in the browser.
+
+## Publish on Cloudflare Pages (free)
+
+This is a Vite single-page app. [Cloudflare Pages](https://pages.cloudflare.com/) hosts it on the free plan. No Workers, D1, or paid add-ons are required.
+
+Config already in the repo:
+
+- `wrangler.toml` — project name `invoicestack`, output directory `dist`
+- `public/_redirects` — sends every path to `index.html` (copied into `dist/` by Vite)
+- `public/_headers` — cache and basic security headers
+
+### Dashboard (Git connection)
+
+1. Sign in at https://dash.cloudflare.com and open **Workers & Pages → Create → Pages → Connect to Git**.
+2. Choose this repository and the production branch.
+3. Build settings:
+   - Framework preset: **Vite**
+   - Build command: `npm run build:client`
+   - Build output directory: `dist`
+   - Root directory: `/` (repository root)
+4. Leave environment variables empty for a local-only public site. Add the names in the table below only if you want cloud sync or EmailJS. `VITE_*` values are baked in at build time, so change them and redeploy when they change.
+5. Save and deploy. Pages will give you a `https://<project>.pages.dev` URL.
+
+### Command line
 
 ```bash
-npm run lint   # TypeScript check (tsc --noEmit)
+npm ci
+npm run build:client
+npx wrangler login
+npx wrangler pages deploy dist --project-name invoicestack
 ```
 
----
+The first CLI deploy creates the Pages project if it does not exist. Do not commit the resulting `.wrangler` cache (it is gitignored by Wrangler locally; it is not part of this repo).
 
 ## Environment variables
 
-Copy `.env.example` to `.env` (gitignored) and fill in:
+None are required. Names only — put values in `.env` locally or in the Pages build environment, never in git.
 
-| Variable | Purpose |
-| --- | --- |
-| `VITE_EMAILJS_SERVICE_ID` | EmailJS service id (recommended for real email) |
-| `VITE_EMAILJS_TEMPLATE_ID` | EmailJS template id |
-| `VITE_EMAILJS_PUBLIC_KEY` | EmailJS public key (client-side by design) |
-| `GEMINI_API_KEY` | Optional legacy AI (Gemini) |
-| `APP_URL` | Public URL for links / auth (`http://localhost:3001`) |
-| `HERMES_ENDPOINT` / `SOLIDAI_API_KEY` | (Future) Hermes / SolidAI agent integration |
-
-> **Firebase config** lives in `src/firebase-applet-config.json`. The `apiKey`,
-> `appId`, `authDomain`, and `projectId` are **client-side configuration and are
-> public by design** — access control is enforced by Firestore security rules,
-> never by the client config. The current `apiKey` is a truncated placeholder;
-> substitute your own project values.
-
----
-
-## Auth modes
-
-| Mode | Use case | Data |
+| Name | Required | Purpose |
 | --- | --- | --- |
-| **Cloud** | Real multi-device sync | Firebase Firestore |
-| **Local** | Private / offline testing | Browser localStorage |
+| `VITE_FIREBASE_API_KEY` | Only for cloud sync, with the three below | Firebase web API key |
+| `VITE_FIREBASE_AUTH_DOMAIN` | With the Firebase set | Auth domain |
+| `VITE_FIREBASE_PROJECT_ID` | With the Firebase set | Project id |
+| `VITE_FIREBASE_APP_ID` | With the Firebase set | Web app id |
+| `VITE_FIREBASE_STORAGE_BUCKET` | No | Storage bucket, if you use one |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | No | Messaging sender id |
+| `VITE_FIREBASE_FIRESTORE_DATABASE_ID` | No | Defaults to `(default)` |
+| `VITE_EMAILJS_SERVICE_ID` | No | EmailJS service id |
+| `VITE_EMAILJS_TEMPLATE_ID` | No | EmailJS template id |
+| `VITE_EMAILJS_PUBLIC_KEY` | No | EmailJS public key |
 
-Enable Email/Password in Firebase Console → Authentication when using cloud sync.
+Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Password (and Google, if you want it) in the Firebase console, deploy `firestore.rules`, and add the Pages domain under Authentication → Authorized domains. See [DEPLOY.md](./DEPLOY.md).
 
----
+`GEMINI_API_KEY`, `APP_URL`, `HERMES_ENDPOINT`, and `SOLIDAI_API_KEY` are not read by the app.
 
-## Deployment
+## What you can do in the app
 
-See [DEPLOY.md](./DEPLOY.md) for the full Firebase Hosting + production setup.
+- Sign up and sign in with email and password. Google sign-in appears only when Firebase Auth is configured.
+- Clients, products/services, quotations, and invoices, with tax and multiple currencies including USD and ZWL.
+- Record a payment up to the remaining balance. A paid invoice stays paid if you delete one receipt and the others still cover the total.
+- New invoices reduce stock for every product line in one step. Services are not stock-tracked.
+- Statements, CSV export, PDF preview, and payment reminders.
+- Press **C** (outside a text field) to open quick create.
 
-- **Firebase Hosting** — `npm run deploy`
-- **Vercel** — SPA mode (see `vercel.json`)
+Currency conversion rates in `src/types.ts` are static estimates, not a live exchange feed. Change `ZWL` before you rely on conversion. Invoices store the currency you pick; they do not auto-convert line prices.
 
----
+## Stack
 
-## Folder structure
+React 19, TypeScript, Vite, Tailwind CSS 4. Optional Express server for local `/api/health`, reminder text, and advice. Optional Firebase Auth + Firestore. Tests run with Vitest. CI is `.github/workflows/ci.yml` (typecheck, test, build on Node 20 and 22).
+
+## Layout
 
 ```
-Invoice-App/
-├── src/
-│   ├── App.tsx / main.tsx / types.ts
-│   ├── firebase.ts             # Firebase init + Firestore helpers
-│   ├── context/                # BusinessContext, NavContext
-│   ├── components/             # Invoice/Quotation/Client/Inventory/Statement/Analytics/Settings
-│   │   └── ui/                 # StatCard, PageHeader ...
-│   └── utils/                  # ai-helpers, email-service, localAuth, export
-├── functions/                  # Firebase Cloud Functions (firebase-admin)
-├── server.ts                   # Express dev/prod server
-├── firestore.rules             # Firestore security rules
-├── .env.example
-├── DEPLOY.md
-└── AUDIT.md
+src/components/     feature screens
+src/context/        auth, data, navigation
+src/utils/          billing math, local auth, email, export
+server.ts           optional local API
+firestore.rules     used only if you enable Firebase
+wrangler.toml       Cloudflare Pages
 ```
 
----
+## Still out of scope
 
-## Roadmap
-
-- [x] Invoices, quotations, clients, inventory, statements, analytics
-- [x] Local-first + Firebase cloud sync
-- [x] PDF + EmailJS
-- [ ] **Hermes AI invoice assistant** (generate line items from descriptions)
-- [ ] Smart financial insights & risk scoring
-- [ ] WhatsApp/Telegram dispatch via ESCC agents
-- [ ] Voice-to-invoice / template generation
-- [ ] Payment gateway (Paynow / Stripe for ZW)
-- [ ] Multi-company / team workspaces
-- [ ] PWA support
-
----
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md),
-and [SECURITY.md](./SECURITY.md).
+Live card payments, a real exchange-rate feed, team workspaces, and the Hermes assistant described in `src/utils/ai-helpers.ts` are not implemented. The app does not send WhatsApp messages.
 
 ## License
 
-[MIT](./LICENSE) © 2026 YassinAliYassin · Built by Solid Solutions (solidsolutions.africa).
+[MIT](./LICENSE) © 2026 YassinAliYassin
