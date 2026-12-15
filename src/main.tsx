@@ -3,13 +3,17 @@ import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import {reloadWhenDraftsAreSaved} from './utils/unsaved-draft';
 
 // Production builds register a service worker that refreshes itself.
-// autoUpdate reloads the page once a new build takes control, so staff
-// are not left on an old copy.
+// A new build reloads the page once it takes control, unless someone is
+// still typing in an editor. That reload waits until they close or save.
 if (import.meta.env.PROD) {
   registerSW({
     immediate: true,
+    onNeedReload() {
+      reloadWhenDraftsAreSaved();
+    },
     onRegisteredSW(_url, registration) {
       if (!registration) return;
       window.setInterval(() => {

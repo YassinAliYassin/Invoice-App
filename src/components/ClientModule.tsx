@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { Client } from '../types';
 import { validateClientFields } from '../utils/billing';
@@ -36,6 +37,7 @@ export const ClientModule: React.FC = () => {
   const { clients, saveClient, removeClient, settings } = useBusiness();
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
+  useUnsavedDraft('client-editor', showForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [errorLocal, setErrorLocal] = useState('');

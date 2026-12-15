@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { Quotation, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
@@ -52,6 +53,7 @@ export const QuotationModule: React.FC = () => {
     'all' | 'draft' | 'sent' | 'accepted' | 'declined'
   >('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  useUnsavedDraft('quotation-editor', showAddForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedQuoteForPreview, setSelectedQuoteForPreview] =
     useState<Quotation | null>(null);
