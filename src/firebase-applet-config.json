@@ -1,12 +1,11 @@
 {
-  "projectId": "invoice-stack-yassin-app",
-  "appId": "1:288231355419:web:8ecf83ccafce64c0a034be",
-  "storageBucket": "invoice-stack-yassin-app.firebasestorage.app",
-  "apiKey": "AIzaSyB2hqvYZWx9TOgMgTFaYueVoljlheCWC9Y",
-  "authDomain": "invoice-stack-yassin-app.firebaseapp.com",
-  "messagingSenderId": "288231355419",
+  "projectId": "",
+  "appId": "",
+  "storageBucket": "",
+  "apiKey": "",
+  "authDomain": "",
+  "messagingSenderId": "",
   "measurementId": "",
-  "projectNumber": "288231355419",
-  "version": "2",
-  "isPlaceholder": false
+  "firestoreDatabaseId": "(default)",
+  "isPlaceholder": true
 }

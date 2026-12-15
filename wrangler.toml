@@ -1,0 +1,5 @@
+# Cloudflare Pages — static Vite SPA.
+# Deploy steps are in README.md. This file does not create a project by itself.
+name = "invoicestack"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist"

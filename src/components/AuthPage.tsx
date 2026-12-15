@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
+import { isValidEmail } from '../utils/billing';
 import {
   Mail,
   Lock,
@@ -53,7 +54,7 @@ export const AuthPage: React.FC = () => {
     setSuccess('');
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+    if (!isValidEmail(trimmedEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -385,7 +386,7 @@ export const AuthPage: React.FC = () => {
               <>
                 <div className="relative my-5">
                   <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-slate-150" />
+                    <div className="w-full border-t border-slate-100" />
                   </div>
                   <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
                     <span className="bg-white px-3 text-slate-400 font-bold">or continue with</span>

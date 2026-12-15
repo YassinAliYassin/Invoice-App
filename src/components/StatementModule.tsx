@@ -124,7 +124,7 @@ export const StatementModule: React.FC = () => {
           {!selectedClientId ? (
             <div className="text-center py-20 text-slate-400 font-sans flex flex-col justify-center items-center gap-2">
               <Landmark className="w-10 h-10 text-slate-300" />
-              <h4 className="font-bold text-slate-705">Account Statement Builder</h4>
+              <h4 className="font-bold text-slate-700">Account Statement Builder</h4>
               <p className="text-xs max-w-sm leading-relaxed text-slate-400">Pick a corporate client and define dates range to render dynamic ledger logs, tracking total in-flow vs arrears statements.</p>
             </div>
           ) : (
@@ -136,27 +136,27 @@ export const StatementModule: React.FC = () => {
                   <h3 className="text-lg font-bold text-slate-800 leading-snug mt-2">{selectedClient?.name}</h3>
                   <p className="text-xs text-slate-500">{selectedClient?.email} &bull; {selectedClient?.company}</p>
                 </div>
-                <div className="text-xs font-mono text-slate-400 bg-slate-50 border border-slate-205 p-2.5 rounded-lg text-right">
-                  <span className="font-semibold text-slate-505 font-sans">Statement range:</span>
+                <div className="text-xs font-mono text-slate-400 bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-right">
+                  <span className="font-semibold text-slate-500 font-sans">Statement range:</span>
                   <p className="text-slate-600 mt-0.5">{startDate} to {endDate}</p>
                 </div>
               </div>
 
               {/* Dynamic Totals */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-slate-50 border border-slate-150 p-3.5 rounded-lg text-center font-sans">
+                <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
                   <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Total Billed Amt</span>
                   <p className="text-lg font-bold text-slate-800 mt-1">{formatMoney(totalBilled, currency)}</p>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-150 p-3.5 rounded-lg text-center font-sans">
+                <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
                   <span className="text-[9px] font-mono uppercase font-bold text-emerald-500 tracking-wider font-sans">Total Credits Received</span>
                   <p className="text-lg font-bold text-emerald-600 mt-1">{formatMoney(totalCredited, currency)}</p>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-150 p-3.5 rounded-lg text-center font-sans">
+                <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
                   <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Arrears Balance</span>
-                  <p className={`text-lg font-bold mt-1 ${balanceOutstanding > 0 ? 'text-red-650' : 'text-emerald-600'}`}>
+                  <p className={`text-lg font-bold mt-1 ${balanceOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                     {formatMoney(balanceOutstanding, currency)}
                   </p>
                 </div>
@@ -166,7 +166,7 @@ export const StatementModule: React.FC = () => {
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest font-mono mb-3">Reconciled Statements Table</h4>
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <table className="w-full text-left text-xs text-slate-650 border-collapse font-sans">
+                  <table className="w-full text-left text-xs text-slate-600 border-collapse font-sans">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[10px] text-slate-400 font-mono">
                         <th className="py-2.5 px-3">Date</th>

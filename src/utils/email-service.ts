@@ -1,4 +1,5 @@
 import emailjs from '@emailjs/browser';
+import { CURRENCY_SYMBOLS, CurrencyCode } from '../types';
 
 export interface EmailConfig {
   serviceId: string;
@@ -151,13 +152,7 @@ export function generatePaymentReminder(input: {
 }): { subject: string; body: string } {
   const { invoice, clientName, businessName, businessEmail, template } = input;
   const currencySymbol =
-    invoice.currency === 'USD'
-      ? '$'
-      : invoice.currency === 'EUR'
-        ? '€'
-        : invoice.currency === 'GBP'
-          ? '£'
-          : invoice.currency + ' ';
+    CURRENCY_SYMBOLS[invoice.currency as CurrencyCode] || `${invoice.currency} `;
 
   const daysOverdue = invoice.dueDate
     ? Math.floor(

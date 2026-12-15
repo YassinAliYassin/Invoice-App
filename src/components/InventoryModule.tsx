@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { InventoryItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { rateOr, validateInventoryFields } from '../utils/billing';
 import { Plus, Trash2, Search, AlertTriangle, CheckCircle, Package, X, Check, Pencil, Sparkles } from 'lucide-react';
 
 export const InventoryModule: React.FC = () => {
@@ -17,7 +18,7 @@ export const InventoryModule: React.FC = () => {
   const [currency, setCurrency] = useState<CurrencyCode>((settings.defaultCurrency as CurrencyCode) || 'USD');
   const [quantity, setQuantity] = useState<number>(10);
   const [minStockLevel, setMinStockLevel] = useState<number>(5);
-  const [taxRate, setTaxRate] = useState<number>(settings.defaultTaxRate || 10);
+  const [taxRate, setTaxRate] = useState<number>(rateOr(settings.defaultTaxRate, 10));
   const [type, setType] = useState<'product' | 'item' | 'service'>('product');
   const [filterType, setFilterType] = useState<'all' | 'product' | 'item' | 'service'>('all');
   const [errorLocal, setErrorLocal] = useState('');
@@ -39,7 +40,7 @@ export const InventoryModule: React.FC = () => {
     setCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
     setQuantity(10);
     setMinStockLevel(5);
-    setTaxRate(settings.defaultTaxRate || 10);
+    setTaxRate(rateOr(settings.defaultTaxRate, 10));
     setType('product');
     setErrorLocal('');
     setShowAddForm(false);
@@ -68,7 +69,7 @@ export const InventoryModule: React.FC = () => {
   const loadSampleCatalog = async () => {
     const ts = Date.now();
     const cur = (settings.defaultCurrency as CurrencyCode) || 'USD';
-    const tax = settings.defaultTaxRate || 10;
+    const tax = rateOr(settings.defaultTaxRate, 10);
     const samples = [
       {
         id: 'p1_' + ts,
@@ -117,16 +118,32 @@ export const InventoryModule: React.FC = () => {
     e.preventDefault();
     setErrorLocal('');
 
-    if (!name || price < 0) {
-      setErrorLocal('Please input valid item parameters (name and positive price are required).');
+    const skuValue = (sku || 'SKU-' + Date.now().toString().slice(-5).toUpperCase()).trim();
+    const inventoryError = validateInventoryFields({
+      name,
+      price,
+      quantity: type === 'service' ? 0 : quantity,
+      taxRate,
+      minStockLevel: type === 'service' ? 0 : minStockLevel,
+    });
+    if (inventoryError) {
+      setErrorLocal(inventoryError);
+      return;
+    }
+    const duplicateSku = inventory.some(
+      (item) =>
+        item.id !== editingId && (item.sku || '').trim().toLowerCase() === skuValue.toLowerCase()
+    );
+    if (duplicateSku) {
+      setErrorLocal('That SKU is already in the catalog.');
       return;
     }
 
     try {
       const itemPayload = {
         id: editingId || 'prod_' + Date.now().toString(),
-        name,
-        sku: sku || 'SKU-' + Date.now().toString().slice(-5).toUpperCase(),
+        name: name.trim(),
+        sku: skuValue,
         description,
         price,
         currency,
@@ -178,12 +195,12 @@ export const InventoryModule: React.FC = () => {
       {/* Stock catalog submission form */}
       {showAddForm && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col gap-4 max-w-3xl">
-          <h3 className="text-sm font-bold text-slate-850 uppercase tracking-wider mb-2">
+          <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2">
             {editingId ? 'Edit Product / Service' : 'Configure Product / Service Profile'}
           </h3>
 
           {errorLocal && (
-            <div className="bg-red-50 border border-red-200 text-red-605 rounded p-3 text-xs flex items-center gap-2">
+            <div className="bg-red-50 border border-red-200 text-red-600 rounded p-3 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4" />
               <span>{errorLocal}</span>
             </div>
@@ -195,21 +212,21 @@ export const InventoryModule: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setType('product')}
-                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'product' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-205'}`}
+                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'product' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-200'}`}
               >
                 📦 Product
               </button>
               <button
                 type="button"
                 onClick={() => setType('item')}
-                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'item' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-205'}`}
+                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'item' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-200'}`}
               >
                 🔧 Item
               </button>
               <button
                 type="button"
                 onClick={() => setType('service')}
-                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'service' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-205'}`}
+                className={`py-2 rounded-lg font-bold transition-all duration-150 flex items-center justify-center gap-1.5 border cursor-pointer ${type === 'service' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-500 hover:text-slate-800 border-slate-200'}`}
               >
                 💼 Service
               </button>
@@ -323,7 +340,7 @@ export const InventoryModule: React.FC = () => {
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-550 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
+              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
             >
               <X className="w-3.5 h-3.5" />
               Cancel
@@ -400,9 +417,9 @@ export const InventoryModule: React.FC = () => {
       {/* Catalog Table Layout Grid */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-650 border-collapse">
+          <table className="w-full text-left text-xs text-slate-600 border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[10px] text-slate-550">
+              <tr className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[10px] text-slate-500">
                 <th className="py-3 px-4 w-12"></th>
                 <th className="py-3 px-2">Catalog Details</th>
                 <th className="py-3 px-4 text-center">SKU</th>
@@ -421,7 +438,7 @@ export const InventoryModule: React.FC = () => {
                     <td className="py-4 px-4 text-center">
                       <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg ${
                         item.type === 'service' ? 'bg-amber-50 text-amber-600' :
-                        item.type === 'item' ? 'bg-purple-50 text-purple-650' :
+                        item.type === 'item' ? 'bg-purple-50 text-purple-600' :
                         'bg-blue-50 text-blue-600'
                       }`}>
                         <Package className="w-4 h-4" />
@@ -434,7 +451,7 @@ export const InventoryModule: React.FC = () => {
                         {(item.type || 'product') === 'product' && <span className="bg-blue-50 text-blue-700 border border-blue-100 text-[8px] sm:text-[9px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full font-mono">Product</span>}
                         {item.type === 'item' && <span className="bg-purple-50 text-purple-700 border border-purple-100 text-[8px] sm:text-[9px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full font-mono">Item</span>}
                       </div>
-                      {item.description && <p className="text-xs text-slate-450 line-clamp-1 mt-1 max-w-sm font-sans">{item.description}</p>}
+                      {item.description && <p className="text-xs text-slate-400 line-clamp-1 mt-1 max-w-sm font-sans">{item.description}</p>}
                     </td>
                     <td className="py-4 px-4 text-center font-mono text-[10px] text-slate-500 uppercase">
                       {item.sku}
@@ -452,16 +469,16 @@ export const InventoryModule: React.FC = () => {
                         <div className="flex items-center justify-center gap-2">
                           <button
                             onClick={() => adjustStock(item.id, item.quantity - 1)}
-                            className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 hover:bg-slate-200 text-slate-705 font-bold transition-all outline-none cursor-pointer"
+                            className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all outline-none cursor-pointer"
                           >
                             -
                           </button>
-                          <span className={`w-10 text-center font-mono font-bold text-xs ${isLowStock ? 'text-red-655 bg-red-50 p-0.5 px-1.5 rounded border border-red-105' : 'text-slate-800'}`}>
+                          <span className={`w-10 text-center font-mono font-bold text-xs ${isLowStock ? 'text-red-700 bg-red-50 p-0.5 px-1.5 rounded border border-red-100' : 'text-slate-800'}`}>
                             {item.quantity}
                           </span>
                           <button
                             onClick={() => adjustStock(item.id, item.quantity + 1)}
-                            className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 hover:bg-slate-200 text-slate-705 font-bold transition-all outline-none cursor-pointer"
+                            className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-all outline-none cursor-pointer"
                           >
                             +
                           </button>
@@ -474,7 +491,7 @@ export const InventoryModule: React.FC = () => {
                           💼 Billable
                         </span>
                       ) : isLowStock ? (
-                        <span className="inline-flex items-center gap-1 bg-red-50 border border-red-100 text-red-605 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 bg-red-50 border border-red-100 text-red-600 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
                           <AlertTriangle className="w-3 h-3 text-red-500" />
                           LOW STOCK
                         </span>
@@ -515,7 +532,7 @@ export const InventoryModule: React.FC = () => {
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-3">
-                      <Package className="w-8 h-8 text-slate-350" />
+                      <Package className="w-8 h-8 text-slate-300" />
                       <h5 className="font-bold text-slate-700">Stock Catalog is Empty</h5>
                       <p className="text-xs leading-normal max-w-xs font-sans">
                         Add products, items, or services. Line items pull pricing and tax into quotes and invoices.

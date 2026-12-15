@@ -38,6 +38,15 @@ import {
   localSignOut,
   AuthSessionUser,
 } from '../utils/localAuth';
+import {
+  applyStockForNewInvoice,
+  computeDocumentTotals,
+  roundMoney,
+  statusAfterRecordingPayment,
+  statusAfterRemovingPayment,
+  sumPaymentsForInvoice,
+  validatePaymentAmount,
+} from '../utils/billing';
 
 export type AppUser = FirebaseUser | AuthSessionUser | null;
 
@@ -759,33 +768,43 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const timestamp = new Date().toISOString();
     const existingIndex = invoices.findIndex((i) => i.id === invoiceData.id);
 
-    let subtotal = 0;
-    let taxAmount = 0;
-    invoiceData.items.forEach((item) => {
-      const itemSub = item.quantity * item.price;
-      subtotal += itemSub;
-      taxAmount += itemSub * (item.taxRate / 100);
-    });
+    const totals = computeDocumentTotals(invoiceData.items);
 
     const entireInvoice: Invoice = {
       ...invoiceData,
-      subtotal,
-      taxAmount,
-      total: subtotal + taxAmount,
+      ...totals,
       userId: uid,
       createdAt: existingIndex > -1 ? invoices[existingIndex].createdAt : timestamp,
       updatedAt: timestamp,
     };
 
+    // New invoices deduct stock once for every line. Editing does not deduct again.
     if (existingIndex === -1) {
-      entireInvoice.items.forEach((item) => {
-        if (item.sku) {
-          const inv = inventory.find((i) => i.sku === item.sku);
-          if (inv) {
-            adjustStock(inv.id, inv.quantity - item.quantity);
-          }
+      const nextInventory = applyStockForNewInvoice(
+        inventory,
+        entireInvoice.items,
+        timestamp
+      );
+      const changed = nextInventory.some(
+        (item, index) => item.quantity !== inventory[index]?.quantity
+      );
+      if (changed) {
+        if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
+          await Promise.all(
+            nextInventory.map(async (item) => {
+              const previous = inventory.find((row) => row.id === item.id);
+              if (!previous || previous.quantity === item.quantity) return;
+              await updateDoc(doc(db, 'inventory', item.id), {
+                quantity: item.quantity,
+                updatedAt: item.updatedAt,
+              });
+            })
+          );
+        } else {
+          setInventory(nextInventory);
+          setLocalStorageItem(`inventory_${uid}`, nextInventory);
         }
-      });
+      }
     }
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
@@ -849,19 +868,11 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const timestamp = new Date().toISOString();
     const existingIndex = quotations.findIndex((q) => q.id === quotationData.id);
 
-    let subtotal = 0;
-    let taxAmount = 0;
-    quotationData.items.forEach((item) => {
-      const itemSub = item.quantity * item.price;
-      subtotal += itemSub;
-      taxAmount += itemSub * (item.taxRate / 100);
-    });
+    const totals = computeDocumentTotals(quotationData.items);
 
     const entireQuotation: Quotation = {
       ...quotationData,
-      subtotal,
-      taxAmount,
-      total: subtotal + taxAmount,
+      ...totals,
       userId: uid,
       createdAt:
         existingIndex > -1 ? quotations[existingIndex].createdAt : timestamp,
@@ -965,22 +976,29 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     paymentData: Omit<Payment, 'userId' | 'createdAt'>
   ) => {
     const uid = user?.uid || 'local-user';
+    const invoice = invoices.find((i) => i.id === paymentData.invoiceId);
+    if (!invoice) {
+      throw new Error('That invoice could not be found.');
+    }
+
+    const alreadyPaid = sumPaymentsForInvoice(payments, invoice.id, paymentData.id);
+    const remaining = roundMoney(invoice.total - alreadyPaid);
+    const paymentError = validatePaymentAmount(paymentData.amount, remaining);
+    if (paymentError) {
+      throw new Error(paymentError);
+    }
+
     const entirePayment: Payment = {
       ...paymentData,
+      amount: roundMoney(paymentData.amount),
       userId: uid,
       createdAt: new Date().toISOString(),
     };
 
-    const invoice = invoices.find((i) => i.id === paymentData.invoiceId);
-    if (invoice) {
-      const totalInvoicePayments =
-        payments
-          .filter((p) => p.invoiceId === paymentData.invoiceId && p.id !== paymentData.id)
-          .reduce((sum, p) => sum + p.amount, 0) + paymentData.amount;
-
-      if (totalInvoicePayments >= invoice.total) {
-        await updateInvoiceStatus(paymentData.invoiceId, 'paid');
-      }
+    const paidAfter = roundMoney(alreadyPaid + entirePayment.amount);
+    const nextStatus = statusAfterRecordingPayment(invoice.status, invoice.total, paidAfter);
+    if (nextStatus !== invoice.status) {
+      await updateInvoiceStatus(paymentData.invoiceId, nextStatus);
     }
 
     if (isCloudSyncEnabled && db && user && !isLocalUser(user) && !forceLocalAuth) {
@@ -1004,8 +1022,19 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     const targetPayment = payments.find((p) => p.id === id);
     if (targetPayment) {
       const invoice = invoices.find((i) => i.id === targetPayment.invoiceId);
-      if (invoice && invoice.status === 'paid') {
-        await updateInvoiceStatus(invoice.id, 'sent');
+      if (invoice) {
+        const paidRemaining = sumPaymentsForInvoice(payments, invoice.id, id);
+        const today = new Date().toISOString().split('T')[0];
+        const nextStatus = statusAfterRemovingPayment(
+          invoice.status,
+          invoice.total,
+          invoice.dueDate,
+          paidRemaining,
+          today
+        );
+        if (nextStatus !== invoice.status) {
+          await updateInvoiceStatus(invoice.id, nextStatus);
+        }
       }
     }
 

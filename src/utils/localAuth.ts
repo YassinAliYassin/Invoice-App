@@ -3,6 +3,8 @@
  * Passwords are stored as SHA-256 hashes (browser Web Crypto).
  */
 
+import { isValidEmail } from './billing';
+
 export interface LocalUser {
   uid: string;
   email: string;
@@ -87,7 +89,7 @@ export async function localSignUp(
   displayName: string
 ): Promise<AuthSessionUser> {
   const normalized = normalizeEmail(email);
-  if (!normalized || !normalized.includes('@')) {
+  if (!isValidEmail(normalized)) {
     throw new Error('Please enter a valid email address.');
   }
   if (password.length < 6) {

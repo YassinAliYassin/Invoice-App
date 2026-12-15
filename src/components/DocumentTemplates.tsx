@@ -357,13 +357,13 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                     {businessProfile.businessName.slice(0, 1).toUpperCase()}
                   </div>
                 )}
-                <h1 className="text-2xl font-bold tracking-tight text-neutral-850">{businessProfile.businessName}</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-neutral-800">{businessProfile.businessName}</h1>
               </div>
               <div className="text-xs text-zinc-500 flex flex-col gap-0.5">
                 <span>{businessProfile.businessAddress}</span>
                 <span>Email: {businessProfile.businessEmail}</span>
                 <span>Phone: {businessProfile.businessPhone}</span>
-                {businessProfile.taxId && <span className="font-mono mt-1 text-zinc-650 font-medium">VAT/GST: {businessProfile.taxId}</span>}
+                {businessProfile.taxId && <span className="font-mono mt-1 text-zinc-600 font-medium">VAT/GST: {businessProfile.taxId}</span>}
               </div>
             </div>
 
@@ -407,7 +407,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                 {!isStatement && (
                   <div className="flex justify-between md:justify-end gap-x-4">
                     <span className="font-semibold text-zinc-400">Currency Code:</span>
-                    <span className="font-mono uppercase font-bold text-zinc-750">{document?.currency}</span>
+                    <span className="font-mono uppercase font-bold text-zinc-700">{document?.currency}</span>
                   </div>
                 )}
               </div>
@@ -420,22 +420,22 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
               <div className="grid grid-cols-3 gap-2 text-center mb-6">
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Invoiced</p>
-                  <p className="text-base font-black text-zinc-850">{currencySymbol}{stats.charged.toFixed(2)}</p>
+                  <p className="text-base font-black text-zinc-800">{currencySymbol}{stats.charged.toFixed(2)}</p>
                 </div>
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Paid</p>
-                  <p className="text-base font-black text-zinc-850" style={{ color: '#059669' }}>{currencySymbol}{stats.paid.toFixed(2)}</p>
+                  <p className="text-base font-black text-zinc-800" style={{ color: '#059669' }}>{currencySymbol}{stats.paid.toFixed(2)}</p>
                 </div>
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Outstanding</p>
-                  <p className="text-base font-black text-zinc-850" style={{ color: stats.balance > 0 ? accentColor : '#059669' }}>
+                  <p className="text-base font-black text-zinc-800" style={{ color: stats.balance > 0 ? accentColor : '#059669' }}>
                     {currencySymbol}{stats.balance.toFixed(2)}
                   </p>
                 </div>
               </div>
 
               <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">LEDGER STATEMENT TRANSACTIONS</h4>
-              <table className="w-full text-left text-xs text-zinc-650">
+              <table className="w-full text-left text-xs text-zinc-600">
                 <thead>
                   <tr className="bg-zinc-50 border-b border-zinc-200">
                     <th className="py-2.5 px-3 font-semibold text-zinc-600">Date</th>
@@ -450,20 +450,20 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                       <td className="py-2.5 px-3">{inv.issueDate}</td>
                       <td className="py-2.5 px-3 font-sans">Invoice Generated ({inv.invoiceNumber}) - {inv.status}</td>
                       <td className="py-2.5 px-3 text-right text-zinc-800">{currencySymbol}{inv.total.toFixed(2)}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-450">-</td>
+                      <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
                     </tr>
                   ))}
                   {statementData.payments.map((p) => (
                     <tr key={p.id} className="hover:bg-zinc-50/50">
                       <td className="py-2.5 px-3">{p.paymentDate}</td>
                       <td className="py-2.5 px-3 font-sans text-emerald-600">Payment Processed via {p.paymentMethod} {p.reference ? `(${p.reference})` : ''}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-450">-</td>
+                      <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
                       <td className="py-2.5 px-3 text-right text-emerald-600">({currencySymbol}{p.amount.toFixed(2)})</td>
                     </tr>
                   ))}
                   {statementData.invoices.length === 0 && statementData.payments.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center font-sans text-zinc-405">Zero transactions recorded during this period range.</td>
+                      <td colSpan={4} className="py-8 text-center font-sans text-zinc-400">Zero transactions recorded during this period range.</td>
                     </tr>
                   )}
                 </tbody>
@@ -474,7 +474,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
           {/* STANDARD LINE ITEMS GRID (For Invoices/Quotes) */}
           {!isStatement && (
             <div className="mb-10 overflow-x-auto">
-              <table className="w-full text-left text-xs text-zinc-650 border-collapse">
+              <table className="w-full text-left text-xs text-zinc-600 border-collapse">
                 <thead>
                   <tr className="border-b-2 border-zinc-100 font-semibold" style={{ borderBottomColor: `${accentColor}20` }}>
                     <th className="py-3 px-1 text-zinc-600 uppercase tracking-wider text-[10px]">Description</th>
@@ -492,7 +492,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50/30">
                         <td className="py-3.5 px-1">
-                          <p className="font-bold text-zinc-805 text-sm">{item.description}</p>
+                          <p className="font-bold text-zinc-800 text-sm">{item.description}</p>
                         </td>
                         <td className="py-3.5 px-3 text-center text-zinc-400 font-mono text-[10px] uppercase">
                           {item.sku || 'N/A'}
@@ -506,7 +506,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                         <td className="py-3.5 px-3 text-right font-mono text-zinc-400">
                           {item.taxRate || 0}%
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono font-bold text-zinc-850">
+                        <td className="py-3.5 px-3 text-right font-mono font-bold text-zinc-800">
                           {currencySymbol}{(lineSub + lineTax).toFixed(2)}
                         </td>
                       </tr>
@@ -535,7 +535,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
               </div>
 
               <div className="w-full sm:w-72 shrink-0">
-                <div className="divide-y divide-zinc-100 text-xs text-zinc-650">
+                <div className="divide-y divide-zinc-100 text-xs text-zinc-600">
                   <div className="flex justify-between py-2">
                     <span className="text-zinc-500">Subtotal Amount:</span>
                     <span className="font-mono">{currencySymbol}{(document?.subtotal || 0).toFixed(2)}</span>

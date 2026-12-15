@@ -111,7 +111,7 @@ export interface BusinessSettings {
   updatedAt?: string;
 }
 
-export type CurrencyCode = "USD" | "EUR" | "GBP" | "CAD" | "AUD" | "JPY" | "INR" | "AED" | "ZAR" | "NGN" | "KES" | "GHS" | "EGP" | "MAD" | "XOF";
+export type CurrencyCode = "USD" | "EUR" | "GBP" | "CAD" | "AUD" | "JPY" | "INR" | "AED" | "ZAR" | "ZWL" | "NGN" | "KES" | "GHS" | "EGP" | "MAD" | "XOF";
 
 export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   USD: "$",
@@ -123,6 +123,7 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   INR: "₹",
   AED: "د.إ",
   ZAR: "R",
+  ZWL: "Z$",
   NGN: "₦",
   KES: "KSh",
   GHS: "₵",
@@ -131,6 +132,10 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   XOF: "CFA"
 };
 
+/**
+ * Static units of each currency per 1 USD, for optional conversion only.
+ * These are not a live exchange feed. Update ZWL before relying on conversion.
+ */
 export const CURRENCY_RATES: Record<CurrencyCode, number> = {
   USD: 1.0,
   EUR: 0.92,
@@ -141,6 +146,7 @@ export const CURRENCY_RATES: Record<CurrencyCode, number> = {
   INR: 83.5,
   AED: 3.67,
   ZAR: 18.25,
+  ZWL: 30,
   NGN: 1500.0,
   KES: 129.5,
   GHS: 15.1,
