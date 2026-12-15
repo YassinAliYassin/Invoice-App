@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
-import { CURRENCY_SYMBOLS, CurrencyCode } from "./src/types";
+import { formatMoney } from "./src/utils/currencies";
 
 dotenv.config();
 
@@ -27,8 +27,7 @@ async function startServer() {
         return res.status(400).json({ error: "Missing required invoice or client details" });
       }
 
-      const currencySymbol =
-        CURRENCY_SYMBOLS[invoice.currency as CurrencyCode] || `${invoice.currency} `;
+      const money = (amount: number) => formatMoney(amount, invoice.currency || "USD");
 
       const daysOverdue = invoice.dueDate ? 
         Math.floor((Date.now() - new Date(invoice.dueDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
@@ -49,16 +48,16 @@ async function startServer() {
 
 I hope this message finds you well.
 
-This is a friendly reminder regarding invoice ${invoice.invoiceNumber} for ${currencySymbol}${invoice.total.toFixed(2)}, which was due on ${invoice.dueDate}.
+This is a friendly reminder regarding invoice ${invoice.invoiceNumber} for ${money(invoice.total)}, which was due on ${invoice.dueDate}.
 
 ${urgencyNote}
 
 Invoice Summary:
 - Invoice Number: ${invoice.invoiceNumber}
 - Due Date: ${invoice.dueDate}
-- Amount Due: ${currencySymbol}${invoice.total.toFixed(2)}
-- Subtotal: ${currencySymbol}${invoice.subtotal.toFixed(2)}
-- Tax: ${currencySymbol}${(invoice.taxAmount || 0).toFixed(2)}
+- Amount Due: ${money(invoice.total)}
+- Subtotal: ${money(invoice.subtotal)}
+- Tax: ${money(invoice.taxAmount || 0)}
 
 If you have already processed this payment, please disregard this reminder and accept our thanks.
 

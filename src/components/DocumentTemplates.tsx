@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Invoice, Quotation, Client, CURRENCY_SYMBOLS, CurrencyCode } from '../types';
+import { Invoice, Quotation, Client } from '../types';
+import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
 import { useBusiness } from '../context/BusinessContext';
 import jsPDF from 'jspdf';
@@ -87,11 +88,11 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     const subject = `${businessProfile.businessName} - ${docTypeLabel} ${docNo}`;
     let body = `Dear ${clientName || 'Valued Client'},\n\n`;
     if (isInvoice) {
-      body += `Please find the Invoice / Receipt details below:\nRef No: ${docNo}\nTotal Amount: ${currencySymbol}${document?.total?.toFixed(2)}\nDue Date: ${document?.dueDate || 'Upon receipt'}\n\n`;
+      body += `Please find the Invoice / Receipt details below:\nRef No: ${docNo}\nTotal Amount: ${money(document?.total || 0)}\nDue Date: ${document?.dueDate || 'Upon receipt'}\n\n`;
     } else if (isQuotation) {
-      body += `Please find the Quotation Proposal details below:\nRef No: ${docNo}\nTotal Amount: ${currencySymbol}${document?.total?.toFixed(2)}\nValid Until: ${document?.expiryDate || 'N/A'}\n\n`;
+      body += `Please find the Quotation Proposal details below:\nRef No: ${docNo}\nTotal Amount: ${money(document?.total || 0)}\nValid Until: ${document?.expiryDate || 'N/A'}\n\n`;
     } else {
-      body += `Please find your Financial Statement overview below:\nPeriod: ${dateValue}\nOutstanding Balance: ${currencySymbol}${stats.balance.toFixed(2)}\n\n`;
+      body += `Please find your Financial Statement overview below:\nPeriod: ${dateValue}\nOutstanding Balance: ${money(stats.balance)}\n\n`;
     }
     body += `Kindly export the PDF of your document from your Portal view to view all line items and tax breakdowns.\n\nBest regards,\n${businessProfile.businessName}`;
 
@@ -130,14 +131,14 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     msg += `*Type:* ${docTypeLabel}\n`;
     msg += `*Ref No:* ${docNo}\n`;
     if (isInvoice) {
-      msg += `*Total Amount:* ${currencySymbol}${document?.total?.toFixed(2)}\n`;
+      msg += `*Total Amount:* ${money(document?.total || 0)}\n`;
       msg += `*Due Date:* ${document?.dueDate || 'Upon receipt'}\n`;
     } else if (isQuotation) {
-      msg += `*Total Amount:* ${currencySymbol}${document?.total?.toFixed(2)}\n`;
+      msg += `*Total Amount:* ${money(document?.total || 0)}\n`;
       msg += `*Valid Until:* ${document?.expiryDate || 'N/A'}\n`;
     } else {
       msg += `*Period:* ${dateValue}\n`;
-      msg += `*Outstanding Balance:* ${currencySymbol}${stats.balance.toFixed(2)}\n`;
+      msg += `*Outstanding Balance:* ${money(stats.balance)}\n`;
     }
     msg += `\nYou can save this as a PDF or Print directly.`;
     
@@ -189,9 +190,12 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
   const items = isStatement ? [] : document?.items || [];
   const vatOn = document?.vatEnabled !== false;
-  const priced = !isStatement ? computeDocumentTotals(items, { vatEnabled: vatOn }) : null;
+  const docCurrency = document?.currency || settings.defaultCurrency || 'USD';
+  const money = (amount: number) => formatMoney(amount, isStatement ? settings.defaultCurrency || 'USD' : docCurrency);
+  const priced = !isStatement
+    ? computeDocumentTotals(items, { vatEnabled: vatOn, fractionDigits: minorUnits(docCurrency) })
+    : null;
   const showDiscount = items.some((item: { discountPercent?: number }) => (item.discountPercent || 0) > 0);
-  const currencySymbol = isStatement ? '$' : CURRENCY_SYMBOLS[document?.currency as CurrencyCode] || '$';
 
   // Calculate totals for statements dynamically
   const getStatementStats = () => {
@@ -426,16 +430,16 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
               <div className="grid grid-cols-3 gap-2 text-center mb-6">
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Invoiced</p>
-                  <p className="text-base font-black text-zinc-800">{currencySymbol}{stats.charged.toFixed(2)}</p>
+                  <p className="text-base font-black text-zinc-800">{money(stats.charged)}</p>
                 </div>
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Paid</p>
-                  <p className="text-base font-black text-zinc-800" style={{ color: '#059669' }}>{currencySymbol}{stats.paid.toFixed(2)}</p>
+                  <p className="text-base font-black text-zinc-800" style={{ color: '#059669' }}>{money(stats.paid)}</p>
                 </div>
                 <div className="bg-zinc-50 rounded p-3 text-center border border-zinc-100">
                   <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-0.5">Total Outstanding</p>
                   <p className="text-base font-black text-zinc-800" style={{ color: stats.balance > 0 ? accentColor : '#059669' }}>
-                    {currencySymbol}{stats.balance.toFixed(2)}
+                    {money(stats.balance)}
                   </p>
                 </div>
               </div>
@@ -455,7 +459,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                     <tr key={inv.id} className="hover:bg-zinc-50/50">
                       <td className="py-2.5 px-3">{inv.issueDate}</td>
                       <td className="py-2.5 px-3 font-sans">Invoice Generated ({inv.invoiceNumber}) - {inv.status}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-800">{currencySymbol}{inv.total.toFixed(2)}</td>
+                      <td className="py-2.5 px-3 text-right text-zinc-800">{money(inv.total)}</td>
                       <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
                     </tr>
                   ))}
@@ -464,7 +468,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                       <td className="py-2.5 px-3">{p.paymentDate}</td>
                       <td className="py-2.5 px-3 font-sans text-emerald-600">Payment Processed via {p.paymentMethod} {p.reference ? `(${p.reference})` : ''}</td>
                       <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-600">({currencySymbol}{p.amount.toFixed(2)})</td>
+                      <td className="py-2.5 px-3 text-right text-emerald-600">({money(p.amount)})</td>
                     </tr>
                   ))}
                   {statementData.invoices.length === 0 && statementData.payments.length === 0 && (
@@ -496,7 +500,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                 </thead>
                 <tbody className="divide-y divide-zinc-100 font-sans">
                   {items.map((item: any) => {
-                    const amounts = lineAmounts(item, vatOn);
+                    const amounts = lineAmounts(item, vatOn, minorUnits(docCurrency));
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50/30">
                         <td className="py-3.5 px-1">
@@ -509,7 +513,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                           {item.quantity}
                         </td>
                         <td className="py-3.5 px-3 text-right font-mono text-zinc-700">
-                          {currencySymbol}{item.price.toFixed(2)}
+                          {money(item.price)}
                         </td>
                         {showDiscount && (
                           <td className="py-3.5 px-3 text-right font-mono text-zinc-400">
@@ -520,7 +524,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                           {vatOn ? `${item.taxRate || 0}%` : '—'}
                         </td>
                         <td className="py-3.5 px-3 text-right font-mono font-bold text-zinc-800">
-                          {currencySymbol}{amounts.total.toFixed(2)}
+                          {money(amounts.total)}
                         </td>
                       </tr>
                     );
@@ -557,23 +561,23 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                 <div className="divide-y divide-zinc-100 text-xs text-zinc-600">
                   <div className="flex justify-between py-2">
                     <span className="text-zinc-500">Subtotal Amount:</span>
-                    <span className="font-mono">{currencySymbol}{(document?.subtotal || 0).toFixed(2)}</span>
+                    <span className="font-mono">{money(document?.subtotal || 0)}</span>
                   </div>
                   {priced && priced.discountAmount > 0 && (
                     <div className="flex justify-between py-2">
                       <span className="text-zinc-500">Discount:</span>
-                      <span className="font-mono">{currencySymbol}{priced.discountAmount.toFixed(2)}</span>
+                      <span className="font-mono">{money(priced.discountAmount)}</span>
                     </div>
                   )}
                   {(priced?.vatBreakdown.length ? priced.vatBreakdown : [{ rate: 0, taxable: 0, tax: document?.taxAmount || 0 }]).map((bucket) => (
                     <div key={bucket.rate} className="flex justify-between py-2">
                       <span className="text-zinc-500">{vatOn ? `VAT ${bucket.rate}%` : 'VAT'}:</span>
-                      <span className="font-mono">{currencySymbol}{bucket.tax.toFixed(2)}</span>
+                      <span className="font-mono">{money(bucket.tax)}</span>
                     </div>
                   ))}
                   <div className="flex justify-between py-3.5 text-base font-black text-zinc-900" style={{ borderTopColor: `${accentColor}40` }}>
                     <span style={{ color: accentColor }}>Total Amount:</span>
-                    <span className="font-mono">{currencySymbol}{(document?.total || 0).toFixed(2)}</span>
+                    <span className="font-mono">{money(document?.total || 0)}</span>
                   </div>
                 </div>
               </div>

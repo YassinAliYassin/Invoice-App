@@ -93,7 +93,9 @@ Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Pas
 
 How customers should pay (bank or mobile-money details) is a field in Settings and is printed on the document.
 
-Currency conversion rates in `src/types.ts` are static estimates, not a live exchange feed. Change `ZWL` before you rely on conversion. Invoices store the currency you pick; they do not auto-convert line prices.
+Any active ISO currency can be chosen from the searchable picker. Names, symbols, and decimal places come from the browser’s `Intl` data. Zimbabwe Gold is **ZWG** (ZiG), labelled as the current currency. **ZWL** stays available and is marked legacy so older invoices still open. USD stays at the top of the list because it is widely used in Zimbabwe.
+
+Invoices keep the currency you pick. They do not rewrite line prices. Conversion uses a Frankfurter reference feed (no API key), cached in the browser for 12 hours. If that request fails, the last saved feed is used, then a small built-in snapshot dated 14 December 2026. A manual rate in Settings, entered as units per 1 USD, overrides the feed. That matters for ZiG, where the street rate often differs from the reference rate. The settings table shows which source and quote date are in use. ZWL has no current market rate unless you type one.
 
 ## Stack
 

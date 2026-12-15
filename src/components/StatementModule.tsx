@@ -180,7 +180,7 @@ export const StatementModule: React.FC = () => {
                         <tr key={inv.id} className="hover:bg-slate-50/20">
                           <td className="py-2.5 px-3">{inv.issueDate}</td>
                           <td className="py-2.5 px-3 font-sans text-slate-700">Corporate Invoice Generated ({inv.invoiceNumber})</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-800">${inv.total.toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-800">{formatMoney(inv.total, inv.currency || currency)}</td>
                           <td className="py-2.5 px-3 text-right text-slate-400">-</td>
                         </tr>
                       ))}
@@ -190,7 +190,7 @@ export const StatementModule: React.FC = () => {
                           <td className="py-2.5 px-3">{p.paymentDate}</td>
                           <td className="py-2.5 px-3 font-sans text-emerald-600">Reconciled Payment via {p.paymentMethod}</td>
                           <td className="py-2.5 px-3 text-right text-slate-400">-</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600">(${p.amount.toFixed(2)})</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600">({formatMoney(p.amount, currency)})</td>
                         </tr>
                       ))}
 

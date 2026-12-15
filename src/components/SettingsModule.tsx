@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { CurrencyCode } from '../types';
+import { CurrencyPicker } from './ui/CurrencyPicker';
+import { RatePanel } from './ui/RatePanel';
 import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send } from 'lucide-react';
 import { isEmailConfigured } from '../utils/email-service';
 import { rateOr, validateBusinessSettings } from '../utils/billing';
@@ -120,6 +122,7 @@ export const SettingsModule: React.FC = () => {
         quotationPrefix: quotationPrefix.trim() || 'QT-',
         nextQuotationNumber: Math.max(1, Math.floor(nextQuotationNumber) || 1),
         paymentInstructions: paymentInstructions.trim(),
+        manualRates: settings.manualRates,
         overdueAlertTemplate,
         logoUrl,
         brandColor,
@@ -317,18 +320,11 @@ export const SettingsModule: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-mono font-semibold text-slate-400">Default Currency Settings</span>
-              <select
+              <CurrencyPicker
+                label="Default currency"
                 value={defaultCurrency}
-                onChange={(e) => setDefaultCurrency(e.target.value as CurrencyCode)}
-                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 cursor-pointer"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
+                onChange={(code) => setDefaultCurrency(code as CurrencyCode)}
+              />
             </div>
 
             <div className="flex flex-col gap-1">
@@ -393,6 +389,7 @@ export const SettingsModule: React.FC = () => {
               className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500"
             />
           </div>
+          <RatePanel />
         </div>
 
         {/* Automated prompt template configurations */}

@@ -43,9 +43,13 @@ export function rateOr(value: number | null | undefined, fallback: number): numb
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-export function roundMoney(amount: number): number {
+export function roundMoney(amount: number, fractionDigits = 2): number {
   if (!Number.isFinite(amount)) return 0;
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
+  const digits = Number.isFinite(fractionDigits)
+    ? Math.max(0, Math.min(6, Math.floor(fractionDigits)))
+    : 2;
+  const factor = 10 ** digits;
+  return Math.round((amount + Number.EPSILON) * factor) / factor;
 }
 
 export function clampDiscount(value: number | null | undefined): number {
@@ -60,20 +64,21 @@ export function lineNet(item: Pick<LineDraft, 'quantity' | 'price' | 'discountPe
 
 export function lineAmounts(
   item: Pick<LineDraft, 'quantity' | 'price' | 'discountPercent' | 'taxRate'>,
-  vatEnabled = true
+  vatEnabled = true,
+  fractionDigits = 2
 ): { net: number; tax: number; total: number } {
-  const net = lineNet(item);
-  const tax = vatEnabled ? net * ((Number(item.taxRate) || 0) / 100) : 0;
+  const net = roundMoney(lineNet(item), fractionDigits);
+  const tax = vatEnabled ? roundMoney(net * ((Number(item.taxRate) || 0) / 100), fractionDigits) : 0;
   return {
-    net: roundMoney(net),
-    tax: roundMoney(tax),
-    total: roundMoney(roundMoney(net) + roundMoney(tax)),
+    net,
+    tax,
+    total: roundMoney(net + tax, fractionDigits),
   };
 }
 
 export function computeDocumentTotals(
   items: LineDraft[],
-  options?: { vatEnabled?: boolean }
+  options?: { vatEnabled?: boolean; fractionDigits?: number }
 ): {
   subtotal: number;
   discountAmount: number;
@@ -82,6 +87,7 @@ export function computeDocumentTotals(
   vatBreakdown: VatBucket[];
 } {
   const vatOn = options?.vatEnabled !== false;
+  const digits = options?.fractionDigits ?? 2;
   let subtotal = 0;
   let discountAmount = 0;
   let taxAmount = 0;
@@ -89,10 +95,10 @@ export function computeDocumentTotals(
 
   // Round each line the same way the printed row does, then add those cents up.
   for (const item of items) {
-    const amounts = lineAmounts(item, vatOn);
-    const gross = roundMoney(item.quantity * item.price);
+    const amounts = lineAmounts(item, vatOn, digits);
+    const gross = roundMoney(item.quantity * item.price, digits);
     subtotal += amounts.net;
-    discountAmount += roundMoney(gross - amounts.net);
+    discountAmount += roundMoney(gross - amounts.net, digits);
     taxAmount += amounts.tax;
     if (vatOn) {
       const rate = Number(item.taxRate) || 0;
@@ -103,22 +109,22 @@ export function computeDocumentTotals(
     }
   }
 
-  const sub = roundMoney(subtotal);
-  const tax = roundMoney(taxAmount);
+  const sub = roundMoney(subtotal, digits);
+  const tax = roundMoney(taxAmount, digits);
   const vatBreakdown = [...buckets.entries()]
     .map(([rate, bucket]) => ({
       rate,
-      taxable: roundMoney(bucket.taxable),
-      tax: roundMoney(bucket.tax),
+      taxable: roundMoney(bucket.taxable, digits),
+      tax: roundMoney(bucket.tax, digits),
     }))
     .filter((bucket) => bucket.taxable !== 0 || bucket.tax !== 0)
     .sort((a, b) => a.rate - b.rate);
 
   return {
     subtotal: sub,
-    discountAmount: roundMoney(discountAmount),
+    discountAmount: roundMoney(discountAmount, digits),
     taxAmount: tax,
-    total: roundMoney(sub + tax),
+    total: roundMoney(sub + tax, digits),
     vatBreakdown,
   };
 }

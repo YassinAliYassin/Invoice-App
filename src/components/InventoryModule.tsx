@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { InventoryItem, CurrencyCode, CURRENCY_SYMBOLS } from '../types';
+import { InventoryItem, CurrencyCode } from '../types';
+import { CurrencyPicker } from './ui/CurrencyPicker';
 import { rateOr, validateInventoryFields } from '../utils/billing';
 import { Plus, Trash2, Search, AlertTriangle, CheckCircle, Package, X, Check, Pencil, Sparkles } from 'lucide-react';
 
@@ -271,18 +272,7 @@ export const InventoryModule: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono font-medium text-slate-500 uppercase">Currency</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 transition-all"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
+              <CurrencyPicker label="Currency" value={currency} onChange={setCurrency} />
             </div>
 
             <div className="flex flex-col gap-1">

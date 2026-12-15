@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { Client } from '../types';
 import { validateClientFields } from '../utils/billing';
+import { CurrencyPicker } from './ui/CurrencyPicker';
 import {
   Trash2,
   Mail,
@@ -28,10 +29,11 @@ const emptyForm = {
   address: '',
   taxNumber: '',
   paymentTermsDays: '14',
+  currency: '',
 };
 
 export const ClientModule: React.FC = () => {
-  const { clients, saveClient, removeClient } = useBusiness();
+  const { clients, saveClient, removeClient, settings } = useBusiness();
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export const ClientModule: React.FC = () => {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm, currency: settings.defaultCurrency || 'USD' });
     setErrorLocal('');
     setShowForm(true);
   };
@@ -63,6 +65,7 @@ export const ClientModule: React.FC = () => {
       address: client.address || '',
       taxNumber: client.taxNumber || '',
       paymentTermsDays: String(client.paymentTermsDays ?? 14),
+      currency: client.currency || settings.defaultCurrency || 'USD',
     });
     setErrorLocal('');
     setShowForm(true);
@@ -95,6 +98,7 @@ export const ClientModule: React.FC = () => {
         address: form.address.trim(),
         taxNumber: form.taxNumber.trim(),
         paymentTermsDays: Number(form.paymentTermsDays) || 0,
+        currency: form.currency || settings.defaultCurrency || 'USD',
       });
       setSuccessLocal(editingId ? 'Client updated.' : 'Client registered.');
       setTimeout(() => setSuccessLocal(''), 3000);
@@ -294,6 +298,13 @@ export const ClientModule: React.FC = () => {
                 className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-indigo-500 transition-all font-sans"
               />
             </div>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <CurrencyPicker
+                label="Preferred currency"
+                value={form.currency || settings.defaultCurrency || 'USD'}
+                onChange={(code) => setForm((current) => ({ ...current, currency: code }))}
+              />
+            </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-mono font-medium text-slate-500 uppercase">
                 Payment terms
@@ -404,6 +415,9 @@ export const ClientModule: React.FC = () => {
                   <div className="text-[11px] text-slate-500">
                     Terms: {c.paymentTermsDays === 0 ? 'due on issue' : `${c.paymentTermsDays} days`}
                   </div>
+                )}
+                {c.currency && (
+                  <div className="text-[11px] text-slate-500">Currency: {c.currency}</div>
                 )}
               </div>
             </div>
