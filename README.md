@@ -80,11 +80,18 @@ Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Pas
 ## What you can do in the app
 
 - Sign up and sign in with email and password. Google sign-in appears only when Firebase Auth is configured.
-- Clients, products/services, quotations, and invoices, with tax and multiple currencies including USD and ZWL.
+- Clients, products/services, quotations, and invoices, with tax and multiple currencies including USD, ZAR, and ZWL.
 - Record a payment up to the remaining balance. A paid invoice stays paid if you delete one receipt and the others still cover the total.
 - New invoices reduce stock for every product line in one step. Services are not stock-tracked.
 - Statements, CSV export, PDF preview, and payment reminders.
 - Press **C** (outside a text field) to open quick create.
+- Line discounts, a VAT on/off switch per document, and a VAT split when lines use different rates. The suggested VAT rate for a new business is 15%, which matches the common South Africa and Zimbabwe standard rate. Change it in Settings.
+- Client payment terms (due on issue, 7, 14, or 30 days) and an optional buyer VAT number.
+- Invoice and quotation numbers from a prefix and a next number you control in Settings (`INV-0001`, `QT-0001`).
+- Repeating invoices. Mark an invoice weekly or monthly. The next draft is created in this browser when you open the app on or after that date, up to three per day. A later day can draft the next batch without reloading. Month-end dates stay on the last valid day of the month. Nothing is sent until you send it.
+- Copy a plain-text invoice summary or payment receipt to paste into email. PDF preview is still on the document itself.
+
+How customers should pay (bank or mobile-money details) is a field in Settings and is printed on the document.
 
 Currency conversion rates in `src/types.ts` are static estimates, not a live exchange feed. Change `ZWL` before you rely on conversion. Invoices store the currency you pick; they do not auto-convert line prices.
 
@@ -105,7 +112,15 @@ wrangler.toml       Cloudflare Pages
 
 ## Still out of scope
 
-Live card payments, a real exchange-rate feed, team workspaces, and the Hermes assistant described in `src/utils/ai-helpers.ts` are not implemented. The app does not send WhatsApp messages.
+These need a server, another company, or were left out on purpose:
+
+- A public link that opens an invoice without an account
+- Reminders that send themselves while the app is closed
+- Repeating invoices that are created when nobody has the app open
+- Card payments, a live exchange rate, and team logins
+- The Hermes assistant described in `src/utils/ai-helpers.ts`
+
+The app does not send WhatsApp messages.
 
 ## License
 

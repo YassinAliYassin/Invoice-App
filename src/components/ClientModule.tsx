@@ -26,6 +26,8 @@ const emptyForm = {
   phone: '',
   company: '',
   address: '',
+  taxNumber: '',
+  paymentTermsDays: '14',
 };
 
 export const ClientModule: React.FC = () => {
@@ -59,6 +61,8 @@ export const ClientModule: React.FC = () => {
       phone: client.phone || '',
       company: client.company || '',
       address: client.address || '',
+      taxNumber: client.taxNumber || '',
+      paymentTermsDays: String(client.paymentTermsDays ?? 14),
     });
     setErrorLocal('');
     setShowForm(true);
@@ -89,6 +93,8 @@ export const ClientModule: React.FC = () => {
         phone: form.phone.trim(),
         company: form.company.trim(),
         address: form.address.trim(),
+        taxNumber: form.taxNumber.trim(),
+        paymentTermsDays: Number(form.paymentTermsDays) || 0,
       });
       setSuccessLocal(editingId ? 'Client updated.' : 'Client registered.');
       setTimeout(() => setSuccessLocal(''), 3000);
@@ -275,6 +281,36 @@ export const ClientModule: React.FC = () => {
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-mono font-medium text-slate-500 uppercase">
+                VAT / tax number
+              </label>
+              <input
+                type="text"
+                value={form.taxNumber}
+                onChange={(e) => setForm((f) => ({ ...f, taxNumber: e.target.value }))}
+                placeholder="Optional buyer tax number"
+                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-indigo-500 transition-all font-sans"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-mono font-medium text-slate-500 uppercase">
+                Payment terms
+              </label>
+              <select
+                value={form.paymentTermsDays}
+                onChange={(e) => setForm((f) => ({ ...f, paymentTermsDays: e.target.value }))}
+                className="border border-slate-200 bg-white rounded-lg p-2.5 text-xs outline-none focus:border-indigo-500"
+              >
+                <option value="0">Due on issue</option>
+                <option value="7">7 days</option>
+                <option value="14">14 days</option>
+                <option value="30">30 days</option>
+              </select>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2.5 mt-2 border-t border-slate-100 pt-4">
             <button
               type="button"
@@ -359,6 +395,14 @@ export const ClientModule: React.FC = () => {
                   <div className="flex items-start gap-2" title="Client Address">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                     <span className="leading-normal line-clamp-2">{c.address}</span>
+                  </div>
+                )}
+                {c.taxNumber && (
+                  <div className="text-[11px] text-slate-500">VAT / tax no: {c.taxNumber}</div>
+                )}
+                {typeof c.paymentTermsDays === 'number' && (
+                  <div className="text-[11px] text-slate-500">
+                    Terms: {c.paymentTermsDays === 0 ? 'due on issue' : `${c.paymentTermsDays} days`}
                   </div>
                 )}
               </div>

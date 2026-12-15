@@ -18,7 +18,7 @@ export const InventoryModule: React.FC = () => {
   const [currency, setCurrency] = useState<CurrencyCode>((settings.defaultCurrency as CurrencyCode) || 'USD');
   const [quantity, setQuantity] = useState<number>(10);
   const [minStockLevel, setMinStockLevel] = useState<number>(5);
-  const [taxRate, setTaxRate] = useState<number>(rateOr(settings.defaultTaxRate, 10));
+  const [taxRate, setTaxRate] = useState<number>(rateOr(settings.defaultTaxRate, 15));
   const [type, setType] = useState<'product' | 'item' | 'service'>('product');
   const [filterType, setFilterType] = useState<'all' | 'product' | 'item' | 'service'>('all');
   const [errorLocal, setErrorLocal] = useState('');
@@ -40,7 +40,7 @@ export const InventoryModule: React.FC = () => {
     setCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
     setQuantity(10);
     setMinStockLevel(5);
-    setTaxRate(rateOr(settings.defaultTaxRate, 10));
+    setTaxRate(rateOr(settings.defaultTaxRate, 15));
     setType('product');
     setErrorLocal('');
     setShowAddForm(false);
@@ -69,7 +69,7 @@ export const InventoryModule: React.FC = () => {
   const loadSampleCatalog = async () => {
     const ts = Date.now();
     const cur = (settings.defaultCurrency as CurrencyCode) || 'USD';
-    const tax = rateOr(settings.defaultTaxRate, 10);
+    const tax = rateOr(settings.defaultTaxRate, 15);
     const samples = [
       {
         id: 'p1_' + ts,

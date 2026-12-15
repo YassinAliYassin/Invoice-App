@@ -41,7 +41,7 @@ service cloud.firestore {
           && data.invoiceNumber is string && data.invoiceNumber.size() <= 50
           && data.clientId is string
           && data.items is list
-          && data.total is number && data.total >= 0
+          && data.total is number
           && data.status in ['draft', 'sent', 'paid', 'overdue']
           && data.userId == request.auth.uid;
     }
@@ -51,7 +51,7 @@ service cloud.firestore {
           && data.quotationNumber is string && data.quotationNumber.size() <= 50
           && data.clientId is string
           && data.items is list
-          && data.total is number && data.total >= 0
+          && data.total is number
           && data.status in ['draft', 'sent', 'accepted', 'declined']
           && data.userId == request.auth.uid;
     }

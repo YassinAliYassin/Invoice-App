@@ -10,8 +10,24 @@ export interface LineDraft {
   quantity: number;
   price: number;
   taxRate: number;
+  /** Percent taken off the line before tax. Omitted means no discount. */
+  discountPercent?: number;
   id?: string;
   sku?: string;
+}
+
+export interface VatBucket {
+  rate: number;
+  taxable: number;
+  tax: number;
+}
+
+export type RepeatInterval = 'weekly' | 'monthly';
+
+export interface RepeatRule {
+  interval: RepeatInterval;
+  nextDate: string;
+  active: boolean;
 }
 
 export interface StockRow {
@@ -32,21 +48,264 @@ export function roundMoney(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
-export function computeDocumentTotals(items: LineDraft[]): {
+export function clampDiscount(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
+
+/** Net amount after discount, before tax. Quantity may be negative for a credit. */
+export function lineNet(item: Pick<LineDraft, 'quantity' | 'price' | 'discountPercent'>): number {
+  return item.quantity * item.price * (1 - clampDiscount(item.discountPercent) / 100);
+}
+
+export function lineAmounts(
+  item: Pick<LineDraft, 'quantity' | 'price' | 'discountPercent' | 'taxRate'>,
+  vatEnabled = true
+): { net: number; tax: number; total: number } {
+  const net = lineNet(item);
+  const tax = vatEnabled ? net * ((Number(item.taxRate) || 0) / 100) : 0;
+  return {
+    net: roundMoney(net),
+    tax: roundMoney(tax),
+    total: roundMoney(roundMoney(net) + roundMoney(tax)),
+  };
+}
+
+export function computeDocumentTotals(
+  items: LineDraft[],
+  options?: { vatEnabled?: boolean }
+): {
   subtotal: number;
+  discountAmount: number;
   taxAmount: number;
   total: number;
+  vatBreakdown: VatBucket[];
 } {
+  const vatOn = options?.vatEnabled !== false;
   let subtotal = 0;
+  let discountAmount = 0;
   let taxAmount = 0;
+  const buckets = new Map<number, { taxable: number; tax: number }>();
+
+  // Round each line the same way the printed row does, then add those cents up.
   for (const item of items) {
-    const line = item.quantity * item.price;
-    subtotal += line;
-    taxAmount += line * ((Number(item.taxRate) || 0) / 100);
+    const amounts = lineAmounts(item, vatOn);
+    const gross = roundMoney(item.quantity * item.price);
+    subtotal += amounts.net;
+    discountAmount += roundMoney(gross - amounts.net);
+    taxAmount += amounts.tax;
+    if (vatOn) {
+      const rate = Number(item.taxRate) || 0;
+      const bucket = buckets.get(rate) || { taxable: 0, tax: 0 };
+      bucket.taxable += amounts.net;
+      bucket.tax += amounts.tax;
+      buckets.set(rate, bucket);
+    }
   }
+
   const sub = roundMoney(subtotal);
   const tax = roundMoney(taxAmount);
-  return { subtotal: sub, taxAmount: tax, total: roundMoney(sub + tax) };
+  const vatBreakdown = [...buckets.entries()]
+    .map(([rate, bucket]) => ({
+      rate,
+      taxable: roundMoney(bucket.taxable),
+      tax: roundMoney(bucket.tax),
+    }))
+    .filter((bucket) => bucket.taxable !== 0 || bucket.tax !== 0)
+    .sort((a, b) => a.rate - b.rate);
+
+  return {
+    subtotal: sub,
+    discountAmount: roundMoney(discountAmount),
+    taxAmount: tax,
+    total: roundMoney(sub + tax),
+    vatBreakdown,
+  };
+}
+
+export function localDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function daysBetweenDates(start: string, end: string): number {
+  const from = new Date(`${start}T00:00:00`).getTime();
+  const to = new Date(`${end}T00:00:00`).getTime();
+  if (Number.isNaN(from) || Number.isNaN(to)) return 0;
+  return Math.max(0, Math.round((to - from) / 86400000));
+}
+
+export function dueDateFromTerms(issueDate: string, days: number): string {
+  const parsed = new Date(`${issueDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return issueDate;
+  const safeDays = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0;
+  parsed.setDate(parsed.getDate() + safeDays);
+  return localDateString(parsed);
+}
+
+/**
+ * Move a repeat date forward one interval.
+ * Monthly dates keep `anchorDay` (usually the original issue day) and land on
+ * that day, or the last day of the month when the month is shorter.
+ * Without an anchor, 31 January would become 3 March via `setMonth`.
+ */
+export function addRepeatInterval(
+  date: string,
+  interval: RepeatInterval,
+  anchorDay?: number
+): string {
+  const parsed = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return date;
+  if (interval === 'weekly') {
+    parsed.setDate(parsed.getDate() + 7);
+    return localDateString(parsed);
+  }
+  const wanted =
+    typeof anchorDay === 'number' && anchorDay >= 1 && anchorDay <= 31
+      ? Math.floor(anchorDay)
+      : parsed.getDate();
+  const monthIndex = parsed.getMonth() + 1;
+  const year = parsed.getFullYear() + Math.floor(monthIndex / 12);
+  const month = monthIndex % 12;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return localDateString(new Date(year, month, Math.min(wanted, lastDay)));
+}
+
+/** Dates that should be issued now, and the following date to store on the schedule. */
+export function dueRepeatDates(
+  rule: RepeatRule,
+  today: string,
+  max = 3,
+  anchorDay?: number
+): { dates: string[]; nextDate: string } {
+  if (!rule.active || !rule.nextDate) return { dates: [], nextDate: rule.nextDate };
+  const anchor =
+    typeof anchorDay === 'number'
+      ? anchorDay
+      : Number(rule.nextDate.slice(8, 10)) || undefined;
+  const dates: string[] = [];
+  let cursor = rule.nextDate;
+  const limit = Math.max(1, max);
+  while (cursor <= today && dates.length < limit) {
+    dates.push(cursor);
+    cursor = addRepeatInterval(cursor, rule.interval, anchor);
+  }
+  return { dates, nextDate: cursor };
+}
+
+export const REPEAT_BATCH_LIMIT = 3;
+
+export interface RepeatBatch {
+  count: number;
+  /** Calendar day this batch belongs to. A new day starts another batch. */
+  day: string;
+}
+
+/**
+ * A catch-up batch may draft up to REPEAT_BATCH_LIMIT occurrences.
+ * The count resets when the day changes, so a later due date in the same
+ * open session is not blocked by an earlier batch.
+ */
+export function repeatBatchDecision(
+  batch: RepeatBatch | undefined,
+  nextDate: string,
+  today: string
+): { allow: boolean; next: RepeatBatch } {
+  const current: RepeatBatch =
+    !batch || batch.day !== today ? { count: 0, day: today } : batch;
+  if (nextDate > today || current.count >= REPEAT_BATCH_LIMIT) {
+    return { allow: false, next: current.count >= REPEAT_BATCH_LIMIT ? current : { count: 0, day: today } };
+  }
+  return { allow: true, next: { count: current.count + 1, day: today } };
+}
+
+export function formatSeriesNumber(prefix: string, sequence: number): string {
+  const safePrefix = (prefix || '').trim() || 'INV-';
+  const value = Math.max(1, Math.floor(sequence) || 1);
+  return `${safePrefix}${String(value).padStart(4, '0')}`;
+}
+
+export function nextFreeNumber(
+  prefix: string,
+  start: number,
+  taken: string[]
+): { number: string; next: number } {
+  const used = new Set(taken.map((value) => value.trim().toLowerCase()));
+  let sequence = Math.max(1, Math.floor(start) || 1);
+  let formatted = formatSeriesNumber(prefix, sequence);
+  while (used.has(formatted.toLowerCase()) && sequence < start + 10000) {
+    sequence += 1;
+    formatted = formatSeriesNumber(prefix, sequence);
+  }
+  return { number: formatted, next: sequence + 1 };
+}
+
+export function seriesAfterUse(prefix: string, start: number, usedNumber: string): number {
+  const current = Math.max(1, Math.floor(start) || 1);
+  const trimmed = usedNumber.trim();
+  if (trimmed.toLowerCase() === formatSeriesNumber(prefix, current).toLowerCase()) {
+    return current + 1;
+  }
+  const escaped = (prefix || 'INV-').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = trimmed.match(new RegExp(`^${escaped}(\\d+)$`, 'i'));
+  if (match) {
+    const used = parseInt(match[1], 10);
+    if (used >= current) return used + 1;
+  }
+  return current;
+}
+
+export function buildShareSummary(input: {
+  kind: 'Invoice' | 'Quotation' | 'Receipt';
+  number: string;
+  businessName: string;
+  clientName: string;
+  currency: string;
+  total: number;
+  dateLabel: string;
+  dateValue: string;
+  paymentInstructions?: string;
+}): string {
+  const lines = [
+    `${input.businessName} — ${input.kind} ${input.number}`,
+    `For: ${input.clientName}`,
+    `${input.dateLabel}: ${input.dateValue}`,
+    `Amount: ${input.currency} ${roundMoney(input.total).toFixed(2)}`,
+  ];
+  const instructions = input.paymentInstructions?.trim();
+  if (instructions) lines.push('', 'How to pay:', instructions);
+  lines.push('', 'Sent from Invoicestack.');
+  return lines.join('\n');
+}
+
+export function buildReceiptText(input: {
+  businessName: string;
+  invoiceNumber: string;
+  clientName: string;
+  currency: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  reference?: string;
+  invoiceTotal: number;
+  paidToDate: number;
+}): string {
+  const balance = roundMoney(input.invoiceTotal - input.paidToDate);
+  return [
+    `${input.businessName} — Payment receipt`,
+    `Invoice: ${input.invoiceNumber}`,
+    `From: ${input.clientName}`,
+    `Date: ${input.paymentDate}`,
+    `Method: ${input.paymentMethod}`,
+    input.reference?.trim() ? `Reference: ${input.reference.trim()}` : '',
+    `Received: ${input.currency} ${roundMoney(input.amount).toFixed(2)}`,
+    `Paid to date: ${input.currency} ${roundMoney(input.paidToDate).toFixed(2)}`,
+    `Balance: ${input.currency} ${balance.toFixed(2)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function isValidEmail(email: string): boolean {
@@ -112,20 +371,26 @@ export function validateDocumentDraft<T extends LineDraft>(input: {
     (item) =>
       item.description.trim() &&
       Number.isFinite(item.quantity) &&
-      item.quantity > 0 &&
+      item.quantity !== 0 &&
       Number.isFinite(item.price) &&
       item.price >= 0
   );
   if (items.length === 0) {
     return {
       error:
-        'Add at least one line with a description, a quantity above zero, and a price of zero or more.',
+        'Add at least one line with a description, a quantity other than zero, and a price of zero or more. Use a negative quantity for a credit.',
       items: [],
     };
   }
   for (const item of items) {
     if (!Number.isFinite(item.taxRate) || item.taxRate < 0 || item.taxRate > 100) {
       return { error: 'Each line tax rate must be between 0 and 100.', items: [] };
+    }
+    if (
+      item.discountPercent != null &&
+      (!Number.isFinite(item.discountPercent) || item.discountPercent < 0 || item.discountPercent > 100)
+    ) {
+      return { error: 'Each line discount must be between 0 and 100.', items: [] };
     }
   }
   return { error: null, items };
@@ -214,7 +479,7 @@ export function applyStockForNewInvoice<T extends StockRow>(
   const deductions = new Map<string, number>();
   for (const line of lines) {
     const sku = line.sku?.trim();
-    if (!sku || !(line.quantity > 0)) continue;
+    if (!sku || !Number.isFinite(line.quantity) || line.quantity === 0) continue;
     deductions.set(sku, (deductions.get(sku) || 0) + line.quantity);
   }
   if (deductions.size === 0) return inventory;

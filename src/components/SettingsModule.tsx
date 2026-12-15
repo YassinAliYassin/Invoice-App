@@ -29,7 +29,12 @@ export const SettingsModule: React.FC = () => {
   const [businessAddress, setBusinessAddress] = useState(settings.businessAddress || '');
   const [taxId, setTaxId] = useState(settings.taxId || '');
   const [defaultCurrency, setDefaultCurrency] = useState<CurrencyCode>((settings.defaultCurrency as CurrencyCode) || 'USD');
-  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(rateOr(settings.defaultTaxRate, 10));
+  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(rateOr(settings.defaultTaxRate, 15));
+  const [invoicePrefix, setInvoicePrefix] = useState(settings.invoicePrefix || 'INV-');
+  const [nextInvoiceNumber, setNextInvoiceNumber] = useState(settings.nextInvoiceNumber || 1);
+  const [quotationPrefix, setQuotationPrefix] = useState(settings.quotationPrefix || 'QT-');
+  const [nextQuotationNumber, setNextQuotationNumber] = useState(settings.nextQuotationNumber || 1);
+  const [paymentInstructions, setPaymentInstructions] = useState(settings.paymentInstructions || '');
   const [logoUrl, setLogoUrl] = useState<string>(settings.logoUrl || '');
   const [brandColor, setBrandColor] = useState<string>(settings.brandColor || '#2563eb');
   const [overdueAlertTemplate, setOverdueAlertTemplate] = useState(
@@ -47,7 +52,12 @@ export const SettingsModule: React.FC = () => {
     setBusinessAddress(settings.businessAddress || '');
     setTaxId(settings.taxId || '');
     setDefaultCurrency((settings.defaultCurrency as CurrencyCode) || 'USD');
-    setDefaultTaxRate(rateOr(settings.defaultTaxRate, 10));
+    setDefaultTaxRate(rateOr(settings.defaultTaxRate, 15));
+    setInvoicePrefix(settings.invoicePrefix || 'INV-');
+    setNextInvoiceNumber(settings.nextInvoiceNumber || 1);
+    setQuotationPrefix(settings.quotationPrefix || 'QT-');
+    setNextQuotationNumber(settings.nextQuotationNumber || 1);
+    setPaymentInstructions(settings.paymentInstructions || '');
     setLogoUrl(settings.logoUrl || '');
     setBrandColor(settings.brandColor || '#2563eb');
     setOverdueAlertTemplate(settings.overdueAlertTemplate || DEFAULT_OVERDUE_TEMPLATE);
@@ -105,6 +115,11 @@ export const SettingsModule: React.FC = () => {
         taxId,
         defaultCurrency,
         defaultTaxRate,
+        invoicePrefix: invoicePrefix.trim() || 'INV-',
+        nextInvoiceNumber: Math.max(1, Math.floor(nextInvoiceNumber) || 1),
+        quotationPrefix: quotationPrefix.trim() || 'QT-',
+        nextQuotationNumber: Math.max(1, Math.floor(nextQuotationNumber) || 1),
+        paymentInstructions: paymentInstructions.trim(),
         overdueAlertTemplate,
         logoUrl,
         brandColor,
@@ -317,7 +332,7 @@ export const SettingsModule: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-mono font-semibold text-slate-400">Default Tax Multiplier percentage (%)</span>
+              <span className="text-xs font-mono font-semibold text-slate-400">Default VAT percentage (%)</span>
               <input
                 type="number"
                 value={defaultTaxRate}
@@ -325,6 +340,58 @@ export const SettingsModule: React.FC = () => {
                 className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400">Invoice number prefix</span>
+              <input
+                type="text"
+                value={invoicePrefix}
+                onChange={(e) => setInvoicePrefix(e.target.value)}
+                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400">Next invoice number</span>
+              <input
+                type="number"
+                min={1}
+                value={nextInvoiceNumber}
+                onChange={(e) => setNextInvoiceNumber(parseInt(e.target.value, 10) || 1)}
+                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400">Quotation number prefix</span>
+              <input
+                type="text"
+                value={quotationPrefix}
+                onChange={(e) => setQuotationPrefix(e.target.value)}
+                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400">Next quotation number</span>
+              <input
+                type="number"
+                min={1}
+                value={nextQuotationNumber}
+                onChange={(e) => setNextQuotationNumber(parseInt(e.target.value, 10) || 1)}
+                className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-mono font-semibold text-slate-400">How customers should pay</span>
+            <textarea
+              value={paymentInstructions}
+              onChange={(e) => setPaymentInstructions(e.target.value)}
+              rows={3}
+              placeholder="Bank name, account number, branch, or mobile-money details."
+              className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500"
+            />
           </div>
         </div>
 
