@@ -150,14 +150,16 @@ export const AuthPage: React.FC = () => {
             {
               icon: Shield,
               title: 'Secure accounts',
-              desc: 'Email signup/login with optional Google sign-in',
+              desc: cloudAuthAvailable
+                ? 'Email signup/login with optional Google sign-in'
+                : 'Email and password, kept in this browser',
             },
             {
               icon: connectionMode === 'firestore' ? Cloud : HardDrive,
               title: connectionMode === 'firestore' ? 'Cloud sync' : 'Local mode',
               desc:
                 connectionMode === 'firestore'
-                  ? 'Live sync across devices via Firebase'
+                  ? 'Live sync across your devices'
                   : 'Works offline — accounts stored in this browser',
             },
           ].map(({ icon: Icon, title, desc }) => (
@@ -424,11 +426,8 @@ export const AuthPage: React.FC = () => {
 
             {(!cloudAuthAvailable || usingLocalAuth) && (
               <p className="mt-4 text-[11px] text-center text-slate-400 leading-relaxed">
-                Running in <strong className="text-slate-500">local account mode</strong> —
-                accounts are stored in this browser. Full invoice features work offline.
-                {connectionMode === 'local' && (
-                  <> For cloud sync, open Firebase Console → Authentication → Get started → enable Email/Password.</>
-                )}
+                This account stays in this browser, so invoicing works offline. Come back
+                in the same browser to open it. Clearing site data removes the account.
               </p>
             )}
           </div>

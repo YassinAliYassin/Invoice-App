@@ -196,7 +196,7 @@ function mapFirebaseAuthError(code: string, fallback: string): string {
       'An account with this email already exists. Please log in instead.',
     'auth/invalid-email': 'Please enter a valid email address.',
     'auth/operation-not-allowed':
-      'Email/password sign-in is not enabled for this project. Enable it in Firebase Console → Authentication → Sign-in method.',
+      'Email sign-in isn’t available right now. Try again later.',
     'auth/weak-password': 'Password is too weak. Use at least 6 characters.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/user-not-found': 'No account found with this email. Please sign up first.',
@@ -660,7 +660,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
       throw new Error(
-        'Google sign-in needs Firebase Authentication enabled in the console (Authentication → Get started). Use email & password for local accounts in the meantime.'
+        'Google sign-in isn’t available. Use email and password instead.'
       );
     } catch (err: unknown) {
       const e = err as { code?: string; message?: string };
@@ -694,7 +694,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       throw new Error(
-        'Password reset by email needs Firebase Auth. In local mode, create a new account if you forgot your password.'
+        'Password reset by email isn’t available. Create a new account on this browser if you forgot the password.'
       );
     } catch (err: unknown) {
       const e = err as { code?: string; message?: string };
