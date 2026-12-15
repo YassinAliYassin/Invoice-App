@@ -5,6 +5,7 @@ import {
   buildPaymentLink,
   buildShareSummary,
   isOverdueBalance,
+  outstandingBalance,
   reminderAgeLabel,
   reminderOnCooldown,
   renderReminderTemplate,
@@ -431,7 +432,7 @@ describe('renderReminderTemplate', () => {
     expect(text).toContain('INV-1');
     expect(text).toContain('ZAR 10.00');
     expect(text).toContain('2026-12-01');
-    expect(text).toContain('0 days overdue');
+    expect(text).toContain('Days overdue: 0');
     expect(text).toContain('Pay online: https://pay.example.com/z');
     expect(text).not.toMatch(/\{[a-zA-Z]+\}/);
   });
@@ -464,6 +465,16 @@ describe('renderReminderTemplate', () => {
     expect(
       isOverdueBalance({ status: 'sent', dueDate: '2026-12-01', balance: 0, today: '2026-12-15' })
     ).toBe(false);
+    expect(
+      isOverdueBalance({ status: 'draft', dueDate: '2026-12-01', balance: 10, today: '2026-12-15' })
+    ).toBe(false);
+  });
+
+  it('rounds an outstanding balance to the invoice currency', () => {
+    expect(outstandingBalance(10.126, 0, 'USD')).toBe(10.13);
+    expect(outstandingBalance(100.6, 0, 'JPY')).toBe(101);
+    expect(outstandingBalance(5.005, 0, 'BHD')).toBe(5.005);
+    expect(outstandingBalance(20, 4.5, 'USD')).toBe(15.5);
   });
 });
 

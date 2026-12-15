@@ -9,10 +9,10 @@ import {
   daysBetweenDates,
   isOverdueBalance,
   localDateString,
+  outstandingBalance,
   reminderAgeLabel,
   reminderOnCooldown,
   renderReminderTemplate,
-  roundMoney,
   sumPaymentsForInvoice,
 } from '../utils/billing';
 
@@ -36,7 +36,7 @@ export const ReminderPanel: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     return invoices
       .flatMap((invoice) => {
         const paid = sumPaymentsForInvoice(payments, invoice.id);
-        const balance = roundMoney(invoice.total - paid);
+        const balance = outstandingBalance(invoice.total, paid, invoice.currency);
         if (
           !isOverdueBalance({
             status: invoice.status,

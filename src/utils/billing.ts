@@ -319,11 +319,15 @@ export function buildPaymentLink(
 
 export const REMINDER_COOLDOWN_DAYS = 3;
 
-/** Used when the business has not saved an overdue reminder template. */
+/**
+ * Used when the business has not saved an overdue reminder template.
+ * Only tokens the existing draft mailer already replaces, so saving Settings
+ * does not leave literal placeholders in that older flow.
+ */
 export const DEFAULT_REMINDER_TEMPLATE = [
   'Dear {clientName},',
   '',
-  'Invoice {invoiceNumber} for {balance} was due on {dueDate} and is {daysOverdue} days overdue.',
+  'This is a professional friendly reminder that Invoice {invoiceNumber} for the amount of {totalAmount} remains outstanding. It was due on {dueDate}.',
   '',
   'Best regards,',
   '{businessName}',
@@ -385,14 +389,27 @@ export function daysSinceTimestamp(iso: string | null | undefined, now: Date): n
   return Math.max(0, Math.floor((now.getTime() - then) / 86400000));
 }
 
-/** An invoice still owed money after its due date. Paid and not-yet-due invoices are excluded. */
+/**
+ * Money still owed, rounded to the currency's minor units.
+ * A 3-digit currency such as BHD keeps the third digit.
+ */
+export function outstandingBalance(total: number, paid: number, currency: string): number {
+  const owed = (Number.isFinite(total) ? total : 0) - (Number.isFinite(paid) ? paid : 0);
+  return roundMoney(owed, minorUnits(currency));
+}
+
+/**
+ * A sent or overdue invoice that is past due and still has a balance.
+ * Drafts are excluded because they have not been issued.
+ */
 export function isOverdueBalance(input: {
   status: string;
   dueDate: string;
   balance: number;
   today: string;
 }): boolean {
-  return input.status !== 'paid' && input.balance > 0 && input.dueDate < input.today;
+  const issued = input.status === 'sent' || input.status === 'overdue';
+  return issued && input.balance > 0 && input.dueDate < input.today;
 }
 
 /** True when a reminder was recorded fewer than `days` whole days ago. */
