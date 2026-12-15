@@ -67,6 +67,8 @@ export interface Invoice {
   vatEnabled?: boolean;
   /** Local schedule. The next draft is created when the app is opened on or after nextDate. */
   repeat?: RepeatSchedule | null;
+  /** ISO time of the last overdue reminder sent for this invoice. */
+  lastReminderAt?: string;
   userId: string;
   createdAt: string;
   updatedAt: string;

@@ -6,7 +6,12 @@ import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RatePanel } from './ui/RatePanel';
 import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send } from 'lucide-react';
 import { isEmailConfigured } from '../utils/email-service';
-import { paymentLinkTemplateError, rateOr, validateBusinessSettings } from '../utils/billing';
+import {
+  DEFAULT_REMINDER_TEMPLATE,
+  paymentLinkTemplateError,
+  rateOr,
+  validateBusinessSettings,
+} from '../utils/billing';
 
 const BRAND_PRESETS = [
   { name: 'Classic Blue', hex: '#2563eb' },
@@ -17,9 +22,6 @@ const BRAND_PRESETS = [
   { name: 'Crimson Red', hex: '#dc2626' },
   { name: 'Charcoal Noir', hex: '#374151' }
 ];
-
-const DEFAULT_OVERDUE_TEMPLATE =
-  `Dear {clientName},\n\nThis is a professional friendly reminder that Invoice {invoiceNumber} for the amount of {totalAmount} remains outstanding. Please resolve transfer on priority.\n\nBest regards,\n{businessName}`;
 
 export const SettingsModule: React.FC = () => {
   const { settings, saveSettings, user } = useBusiness();
@@ -44,7 +46,7 @@ export const SettingsModule: React.FC = () => {
   const [logoUrl, setLogoUrl] = useState<string>(settings.logoUrl || '');
   const [brandColor, setBrandColor] = useState<string>(settings.brandColor || '#2563eb');
   const [overdueAlertTemplate, setOverdueAlertTemplate] = useState(
-    settings.overdueAlertTemplate || DEFAULT_OVERDUE_TEMPLATE
+    settings.overdueAlertTemplate || DEFAULT_REMINDER_TEMPLATE
   );
   const [emailjsServiceId, setEmailjsServiceId] = useState(settings.emailjsServiceId || '');
   const [emailjsTemplateId, setEmailjsTemplateId] = useState(settings.emailjsTemplateId || '');
@@ -67,7 +69,7 @@ export const SettingsModule: React.FC = () => {
     setPaymentLinkTemplate(settings.paymentLinkTemplate || '');
     setLogoUrl(settings.logoUrl || '');
     setBrandColor(settings.brandColor || '#2563eb');
-    setOverdueAlertTemplate(settings.overdueAlertTemplate || DEFAULT_OVERDUE_TEMPLATE);
+    setOverdueAlertTemplate(settings.overdueAlertTemplate || DEFAULT_REMINDER_TEMPLATE);
     setEmailjsServiceId(settings.emailjsServiceId || '');
     setEmailjsTemplateId(settings.emailjsTemplateId || '');
     setEmailjsPublicKey(settings.emailjsPublicKey || '');
@@ -442,7 +444,19 @@ export const SettingsModule: React.FC = () => {
             <Mail className="w-4 h-4 text-blue-600" />
             Default Overdue Mailer Template Presets
           </span>
-          <p className="text-[10px] text-slate-400">This template acts as a baseline guideline context for automated drafting. Keep bracket variables such as <strong className="font-mono text-slate-500">{"{clientName}"}</strong>, <strong className="font-mono text-slate-400">{"{invoiceNumber}"}</strong>, <strong className="font-mono text-slate-400">{"{totalAmount}"}</strong> completely intact!</p>
+          <p className="text-[10px] text-slate-400">
+            Used by Send reminders. Variables:{' '}
+            <span className="font-mono text-slate-500">{'{clientName}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{invoiceNumber}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{balance}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{totalAmount}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{dueDate}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{daysOverdue}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{paymentLink}'}</span>,{' '}
+            <span className="font-mono text-slate-500">{'{businessName}'}</span>.
+            {' '}
+            {'{totalAmount}'} is the outstanding balance. A payment link is added when the template does not include {'{paymentLink}'}.
+          </p>
           
           <textarea
             value={overdueAlertTemplate}

@@ -4,6 +4,10 @@ import {
   applyStockForNewInvoice,
   buildPaymentLink,
   buildShareSummary,
+  isOverdueBalance,
+  reminderAgeLabel,
+  reminderOnCooldown,
+  renderReminderTemplate,
   computeDocumentTotals,
   dueDateFromTerms,
   dueRepeatDates,
@@ -325,6 +329,141 @@ describe('buildPaymentLink', () => {
     expect(buildPaymentLink(template, { ...fields, amount: -10 })).toBeNull();
     expect(buildPaymentLink(template, { ...fields, amount: Number.NaN })).toBeNull();
     expect(buildPaymentLink(template, { ...fields, amount: 0.001 })).toBeNull();
+  });
+});
+
+describe('renderReminderTemplate', () => {
+  const now = new Date('2026-12-15T12:00:00.000Z');
+
+  it('fills client, invoice, balance, due date, days overdue, and the payment link', () => {
+    const text = renderReminderTemplate({
+      template:
+        'Hello {clientName}, {invoiceNumber} balance {balance} due {dueDate} ({daysOverdue} days). Pay: {paymentLink}. — {businessName}',
+      clientName: 'Acme Mills',
+      invoiceNumber: 'INV-0002',
+      balance: 115.5,
+      currency: 'USD',
+      dueDate: '2026-01-01',
+      daysOverdue: 14.8,
+      paymentLink: 'https://pay.example.com/x',
+      businessName: 'Ada Trading',
+    });
+    expect(text).toBe(
+      'Hello Acme Mills, INV-0002 balance USD 115.50 due 2026-01-01 (14 days). Pay: https://pay.example.com/x. — Ada Trading'
+    );
+  });
+
+  it('maps the existing totalAmount token to the outstanding balance', () => {
+    const text = renderReminderTemplate({
+      template: 'Invoice {invoiceNumber} for {totalAmount} remains outstanding.\n{businessName}',
+      clientName: 'Acme',
+      invoiceNumber: 'INV-1',
+      balance: 100.6,
+      currency: 'JPY',
+      dueDate: '2026-01-01',
+      daysOverdue: 3,
+      businessName: 'Ada',
+    });
+    expect(text).toContain('JPY 101');
+    expect(text).toContain('Due date: 2026-01-01');
+    expect(text).toContain('Days overdue: 3');
+    expect(text).not.toContain('{totalAmount}');
+    expect(text).not.toContain('Pay online:');
+  });
+
+  it('appends the payment link when the template has no paymentLink token', () => {
+    const link = buildPaymentLink(
+      'https://pay.example.com/?amount={amount}&ref={invoice}',
+      {
+        amount: 50,
+        currency: 'USD',
+        invoiceNumber: 'INV-9',
+        clientEmail: 'a@b.com',
+        clientName: 'Ada & Co',
+      }
+    );
+    const text = renderReminderTemplate({
+      template: 'Dear {clientName}, invoice {invoiceNumber} is overdue.',
+      clientName: 'Ada & Co',
+      invoiceNumber: 'INV-9',
+      balance: 50,
+      currency: 'USD',
+      dueDate: '2026-12-01',
+      daysOverdue: 14,
+      paymentLink: link,
+    });
+    expect(text).toContain('Dear Ada & Co, invoice INV-9 is overdue.');
+    expect(text).toContain('Due date: 2026-12-01');
+    expect(text).toContain('Days overdue: 14');
+    expect(text).toContain('Pay online: https://pay.example.com/?amount=50.00&ref=INV-9');
+    expect(text.match(/Pay online:/g)).toHaveLength(1);
+  });
+
+  it('does not append a second link when the template already includes one', () => {
+    const text = renderReminderTemplate({
+      template: 'Pay online: {paymentLink}',
+      clientName: 'Acme',
+      invoiceNumber: 'INV-1',
+      balance: 10,
+      currency: 'USD',
+      dueDate: '2026-12-01',
+      daysOverdue: 1,
+      paymentLink: 'https://pay.example.com/once',
+    });
+    expect(text).toBe(
+      'Pay online: https://pay.example.com/once\n\nDue date: 2026-12-01\nDays overdue: 1'
+    );
+  });
+
+  it('uses a complete fallback when the template is missing', () => {
+    const text = renderReminderTemplate({
+      template: '   ',
+      clientName: 'Acme',
+      invoiceNumber: 'INV-1',
+      balance: 10,
+      currency: 'ZAR',
+      dueDate: '2026-12-01',
+      daysOverdue: -4,
+      businessName: 'Ada',
+      paymentLink: 'https://pay.example.com/z',
+    });
+    expect(text).toContain('Dear Acme,');
+    expect(text).toContain('INV-1');
+    expect(text).toContain('ZAR 10.00');
+    expect(text).toContain('2026-12-01');
+    expect(text).toContain('0 days overdue');
+    expect(text).toContain('Pay online: https://pay.example.com/z');
+    expect(text).not.toMatch(/\{[a-zA-Z]+\}/);
+  });
+
+  it('skips a reminder from the last 3 days unless the age label shows it is older', () => {
+    expect(reminderOnCooldown('2026-12-15T08:00:00.000Z', now)).toBe(true);
+    expect(reminderOnCooldown('2026-12-13T12:00:00.000Z', now)).toBe(true);
+    expect(reminderOnCooldown('2026-12-12T12:00:00.000Z', now)).toBe(false);
+    expect(reminderOnCooldown(undefined, now)).toBe(false);
+    expect(reminderOnCooldown('not-a-date', now)).toBe(false);
+    expect(reminderAgeLabel('2026-12-15T08:00:00.000Z', now)).toBe('Reminded today');
+    expect(reminderAgeLabel('2026-12-14T12:00:00.000Z', now)).toBe('Reminded 1 day ago');
+    expect(reminderAgeLabel('2026-12-10T12:00:00.000Z', now)).toBe('Reminded 5 days ago');
+    expect(reminderAgeLabel(undefined, now)).toBeNull();
+  });
+
+  it('selects overdue invoices that still have a balance', () => {
+    expect(
+      isOverdueBalance({ status: 'sent', dueDate: '2026-12-01', balance: 10, today: '2026-12-15' })
+    ).toBe(true);
+    expect(
+      isOverdueBalance({ status: 'overdue', dueDate: '2026-12-01', balance: 10, today: '2026-12-15' })
+    ).toBe(true);
+    expect(
+      isOverdueBalance({ status: 'paid', dueDate: '2026-12-01', balance: 10, today: '2026-12-15' })
+    ).toBe(false);
+    expect(
+      isOverdueBalance({ status: 'sent', dueDate: '2026-12-15', balance: 10, today: '2026-12-15' })
+    ).toBe(false);
+    expect(
+      isOverdueBalance({ status: 'sent', dueDate: '2026-12-01', balance: 0, today: '2026-12-15' })
+    ).toBe(false);
   });
 });
 

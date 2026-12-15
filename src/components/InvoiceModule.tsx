@@ -5,8 +5,9 @@ import { Invoice, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RateHint } from './ui/RatePanel';
-import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy } from 'lucide-react';
+import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy, Bell } from 'lucide-react';
 import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
+import { ReminderPanel } from './ReminderPanel';
 import {
   generatePaymentReminder,
   sendBusinessEmail,
@@ -22,6 +23,7 @@ import {
   dueDateFromTerms,
   nextFreeNumber,
   rateOr,
+  reminderAgeLabel,
   roundMoney,
   seriesAfterUse,
   sumPaymentsForInvoice,
@@ -49,6 +51,7 @@ export const InvoiceModule: React.FC = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedInvoiceForPreview, setSelectedInvoiceForPreview] = useState<Invoice | null>(null);
+  const [showReminders, setShowReminders] = useState(false);
 
   // Form states
   const [clientId, setClientId] = useState('');
@@ -287,6 +290,7 @@ export const InvoiceModule: React.FC = () => {
       notes: inv.notes
         ? `Duplicated from ${inv.invoiceNumber}. ${inv.notes}`
         : `Duplicated from ${inv.invoiceNumber}.`,
+      lastReminderAt: undefined,
     };
     await saveInvoice(copy);
     await saveSettings({
@@ -479,6 +483,14 @@ export const InvoiceModule: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowReminders(true)}
+            className="btn-secondary"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            Send reminders
+          </button>
           <button
             type="button"
             onClick={exportInvoicesCsv}
@@ -803,6 +815,7 @@ export const InvoiceModule: React.FC = () => {
           const totalPaid = sumPaymentsForInvoice(payments, i.id);
           const outstandingBal = roundMoney(i.total - totalPaid);
           const isOverdue = new Date(i.dueDate) < new Date() && i.status !== 'paid';
+          const remindedLabel = reminderAgeLabel(i.lastReminderAt, new Date());
 
           return (
             <div key={i.id} className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-200">
@@ -865,6 +878,9 @@ export const InvoiceModule: React.FC = () => {
                   <h4 className="font-bold text-sm text-slate-800 leading-tight">{i.clientName}</h4>
                   <p className="text-xs text-slate-500 truncate mt-0.5">{i.clientEmail}</p>
                   <p className="text-[10px] text-slate-400 font-mono mt-1">DUE DATE: <strong className="text-slate-600">{i.dueDate}</strong></p>
+                  {remindedLabel && (
+                    <p className="text-[10px] font-bold text-amber-700 mt-1">{remindedLabel}</p>
+                  )}
                   {i.repeat?.active && (
                     <p className="text-[10px] font-bold text-indigo-600 mt-1">Repeats {i.repeat.interval}</p>
                   )}
@@ -1024,6 +1040,8 @@ export const InvoiceModule: React.FC = () => {
           </div>
         )}
       </div>
+
+      {showReminders && <ReminderPanel onClose={() => setShowReminders(false)} />}
 
       {/* 1. Record Payment Popup Dialog Modal */}
       {activePaymentInvoice && (
