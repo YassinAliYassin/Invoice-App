@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Optional https payment-link template, printed on unpaid invoices and included in share, email, and WhatsApp text.
+- Send reminders lists overdue unpaid invoices and dispatches WhatsApp or Email, then records when each invoice was last reminded.
 - Production-hardening pass: full project **AUDIT.md** with component scores,
   improvement backlog, and tech-debt estimate.
 - Production-grade **README** (overview, features, architecture diagram, install,

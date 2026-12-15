@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { isEmailConfigured, sendBusinessEmail } from './email-service';
+import { DEFAULT_REMINDER_TEMPLATE } from './billing';
+import { generatePaymentReminder, isEmailConfigured, sendBusinessEmail } from './email-service';
+
+describe('generatePaymentReminder', () => {
+  const invoice = {
+    invoiceNumber: 'INV-0001',
+    dueDate: '2020-01-01',
+    total: 115,
+    subtotal: 100,
+    currency: 'USD',
+  };
+
+  it('fills the default template without leaving placeholders', () => {
+    const draft = generatePaymentReminder({
+      invoice,
+      clientName: 'Acme',
+      businessName: 'Ada Trading',
+      template: DEFAULT_REMINDER_TEMPLATE,
+    });
+    expect(draft.body).toContain('Acme');
+    expect(draft.body).toContain('INV-0001');
+    expect(draft.body).toContain('Ada Trading');
+    expect(draft.body).toContain('2020-01-01');
+    expect(draft.body).not.toMatch(/\{[a-zA-Z]+\}/);
+  });
+
+  it('replaces balance and days overdue when a template uses them', () => {
+    const draft = generatePaymentReminder({
+      invoice,
+      clientName: 'Acme',
+      template: '{balance} is {daysOverdue} days overdue',
+    });
+    expect(draft.body).not.toContain('{balance}');
+    expect(draft.body).not.toContain('{daysOverdue}');
+    expect(draft.body).toMatch(/days overdue$/);
+  });
+});
 
 describe('sendBusinessEmail', () => {
   it('opens the mail app when EmailJS is not configured', async () => {

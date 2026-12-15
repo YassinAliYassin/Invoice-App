@@ -172,8 +172,10 @@ export function generatePaymentReminder(input: {
       .replace(/\{clientName\}/g, clientName)
       .replace(/\{invoiceNumber\}/g, invoice.invoiceNumber)
       .replace(/\{totalAmount\}/g, amount)
+      .replace(/\{balance\}/g, amount)
       .replace(/\{businessName\}/g, businessName || 'Our Company')
-      .replace(/\{dueDate\}/g, invoice.dueDate);
+      .replace(/\{dueDate\}/g, invoice.dueDate)
+      .replace(/\{daysOverdue\}/g, String(Math.max(0, daysOverdue)));
     return { subject, body };
   }
 

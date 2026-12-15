@@ -317,6 +317,122 @@ export function buildPaymentLink(
   return replaced;
 }
 
+export const REMINDER_COOLDOWN_DAYS = 3;
+
+/**
+ * Used when the business has not saved an overdue reminder template.
+ * Only tokens the existing draft mailer already replaces, so saving Settings
+ * does not leave literal placeholders in that older flow.
+ */
+export const DEFAULT_REMINDER_TEMPLATE = [
+  'Dear {clientName},',
+  '',
+  'This is a professional friendly reminder that Invoice {invoiceNumber} for the amount of {totalAmount} remains outstanding. It was due on {dueDate}.',
+  '',
+  'Best regards,',
+  '{businessName}',
+].join('\n');
+
+export interface ReminderTemplateFields {
+  template?: string | null;
+  clientName: string;
+  invoiceNumber: string;
+  balance: number;
+  currency: string;
+  dueDate: string;
+  daysOverdue: number;
+  paymentLink?: string | null;
+  businessName?: string;
+}
+
+/**
+ * Fill the overdue reminder template.
+ * {balance} and {totalAmount} are the outstanding balance.
+ * A payment link is appended when the template does not already contain {paymentLink}.
+ */
+export function renderReminderTemplate(fields: ReminderTemplateFields): string {
+  const digits = minorUnits(fields.currency);
+  const amountText = roundMoney(fields.balance, digits).toFixed(digits);
+  const balance = `${(fields.currency || '').trim()} ${amountText}`.trim();
+  const days = Number.isFinite(fields.daysOverdue) ? Math.max(0, Math.floor(fields.daysOverdue)) : 0;
+  const link = fields.paymentLink?.trim() || '';
+  const values: Record<string, string> = {
+    clientName: fields.clientName || '',
+    invoiceNumber: fields.invoiceNumber || '',
+    balance,
+    totalAmount: balance,
+    dueDate: fields.dueDate || '',
+    daysOverdue: String(days),
+    paymentLink: link,
+    businessName: fields.businessName || '',
+  };
+
+  const source = fields.template?.trim() ? fields.template : DEFAULT_REMINDER_TEMPLATE;
+  const text = source.replace(/\{([A-Za-z0-9_]+)\}/g, (match, key: string) =>
+    Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
+  );
+  // Older templates omit the newer tokens. Append those facts so the reminder
+  // still names the due date, how late it is, and where to pay.
+  const extras: string[] = [];
+  if (!source.includes('{dueDate}') && fields.dueDate) extras.push(`Due date: ${fields.dueDate}`);
+  if (!source.includes('{daysOverdue}')) extras.push(`Days overdue: ${days}`);
+  if (link && !source.includes('{paymentLink}')) extras.push(`Pay online: ${link}`);
+  if (extras.length === 0) return text;
+  return `${text.replace(/\s+$/, '')}\n\n${extras.join('\n')}`;
+}
+
+/** Whole days since an ISO timestamp. Null when the timestamp is missing or invalid. */
+export function daysSinceTimestamp(iso: string | null | undefined, now: Date): number | null {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return null;
+  return Math.max(0, Math.floor((now.getTime() - then) / 86400000));
+}
+
+/**
+ * Money still owed, rounded to the currency's minor units.
+ * A 3-digit currency such as BHD keeps the third digit.
+ */
+export function outstandingBalance(total: number, paid: number, currency: string): number {
+  const owed = (Number.isFinite(total) ? total : 0) - (Number.isFinite(paid) ? paid : 0);
+  return roundMoney(owed, minorUnits(currency));
+}
+
+/**
+ * A sent or overdue invoice that is past due and still has a balance.
+ * Drafts are excluded because they have not been issued.
+ */
+export function isOverdueBalance(input: {
+  status: string;
+  dueDate: string;
+  balance: number;
+  today: string;
+}): boolean {
+  const issued = input.status === 'sent' || input.status === 'overdue';
+  return issued && input.balance > 0 && input.dueDate < input.today;
+}
+
+/** True when a reminder was recorded fewer than `days` whole days ago. */
+export function reminderOnCooldown(
+  lastReminderAt: string | null | undefined,
+  now: Date,
+  days = REMINDER_COOLDOWN_DAYS
+): boolean {
+  const age = daysSinceTimestamp(lastReminderAt, now);
+  return age !== null && age < days;
+}
+
+export function reminderAgeLabel(
+  lastReminderAt: string | null | undefined,
+  now: Date
+): string | null {
+  const age = daysSinceTimestamp(lastReminderAt, now);
+  if (age === null) return null;
+  if (age === 0) return 'Reminded today';
+  if (age === 1) return 'Reminded 1 day ago';
+  return `Reminded ${age} days ago`;
+}
+
 /** Blank is allowed. Any other value must become an https payment link. */
 export function paymentLinkTemplateError(template: string | null | undefined): string | null {
   const raw = typeof template === 'string' ? template.trim() : '';

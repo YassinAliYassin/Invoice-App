@@ -141,6 +141,7 @@ interface BusinessContextType {
   ) => Promise<void>;
   removeInvoice: (id: string) => Promise<void>;
   updateInvoiceStatus: (id: string, status: Invoice['status']) => Promise<void>;
+  recordInvoiceReminder: (id: string, remindedAt?: string) => Promise<void>;
 
   // Quotation actions
   saveQuotation: (
@@ -860,15 +861,19 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       fractionDigits: minorUnits(invoiceData.currency),
     });
 
+    const previous = existingIndex > -1 ? invoices[existingIndex] : undefined;
+    const remembered = invoiceData.lastReminderAt ?? previous?.lastReminderAt;
     const entireInvoice: Invoice = {
       ...invoiceData,
       subtotal: totals.subtotal,
       taxAmount: totals.taxAmount,
       total: totals.total,
       userId: uid,
-      createdAt: existingIndex > -1 ? invoices[existingIndex].createdAt : timestamp,
+      createdAt: previous ? previous.createdAt : timestamp,
       updatedAt: timestamp,
     };
+    if (remembered) entireInvoice.lastReminderAt = remembered;
+    else delete entireInvoice.lastReminderAt;
 
     // New invoices deduct stock once for every line. Editing does not deduct again.
     if (existingIndex === -1) {
@@ -950,6 +955,31 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       setInvoices(updated);
       setLocalStorageItem(`invoices_${uid}`, updated);
     }
+  };
+
+  const recordInvoiceReminder = async (id: string, remindedAt = new Date().toISOString()) => {
+    const uid = user?.uid || 'local-user';
+    const patch = { lastReminderAt: remindedAt, updatedAt: remindedAt };
+
+    if ((await prepareCloud()) && user && !isLocalUser(user)) {
+      try {
+        await updateDoc(doc(db, 'invoices', id), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `invoices/${id}`);
+      }
+      return;
+    }
+
+    // Functional update so a second reminder in the same batch is not written
+    // from the invoice list captured before the first reminder landed.
+    setInvoices((prev) => {
+      if (!prev.some((invoice) => invoice.id === id)) return prev;
+      const updated = prev.map((invoice) =>
+        invoice.id === id ? { ...invoice, ...patch } : invoice
+      );
+      setLocalStorageItem(`invoices_${uid}`, updated);
+      return updated;
+    });
   };
 
   // --- Quotation actions ---
@@ -1219,8 +1249,14 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       settings.nextInvoiceNumber || 1,
       invoices.map((invoice) => invoice.invoiceNumber)
     );
-    const { repeat, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } =
-      source;
+    const {
+      repeat,
+      userId: _userId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      lastReminderAt: _lastReminderAt,
+      ...rest
+    } = source;
 
     void (async () => {
       await saveInvoice({
@@ -1238,6 +1274,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       await saveInvoice({
         ...rest,
         id: source.id,
+        lastReminderAt: source.lastReminderAt,
         repeat: {
           ...repeat,
           nextDate: upcoming,
@@ -1298,6 +1335,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         saveInvoice,
         removeInvoice,
         updateInvoiceStatus,
+        recordInvoiceReminder,
         saveQuotation,
         removeQuotation,
         updateQuotationStatus,
