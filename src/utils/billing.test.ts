@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addRepeatInterval,
   applyStockForNewInvoice,
+  buildPaymentLink,
   buildShareSummary,
   computeDocumentTotals,
   dueDateFromTerms,
@@ -11,6 +12,7 @@ import {
   nextFreeNumber,
   rateOr,
   repeatBatchDecision,
+  paymentLinkTemplateError,
   roundMoney,
   seriesAfterUse,
   statusAfterRecordingPayment,
@@ -246,6 +248,83 @@ describe('discounts, VAT, numbering, and repeats', () => {
     expect(text).toContain('ZAR 115.00');
     expect(text).toContain('FNB 123');
     expect(text).not.toMatch(/https?:\/\//);
+  });
+
+  it('adds an optional payment link to the share summary', () => {
+    const text = buildShareSummary({
+      kind: 'Invoice',
+      number: 'INV-0008',
+      businessName: 'Ada Trading',
+      clientName: 'Acme',
+      currency: 'ZAR',
+      total: 115,
+      dateLabel: 'Due',
+      dateValue: '2026-12-30',
+      paymentLink: 'https://pay.example.com/checkout?ref=INV-0008',
+    });
+    expect(text).toContain('Pay online: https://pay.example.com/checkout?ref=INV-0008');
+  });
+});
+
+describe('buildPaymentLink', () => {
+  const template =
+    'https://pay.example.com/checkout?amount={amount}&currency={currency}&ref={invoice}&email={email}&name={client}';
+  const fields = {
+    amount: 115.5,
+    currency: 'USD',
+    invoiceNumber: 'INV-0008',
+    clientEmail: 'a@b.com',
+    clientName: 'Ada & Co',
+  };
+
+  it('substitutes tokens and URL-encodes each value', () => {
+    const link = buildPaymentLink(template, fields);
+    expect(link).toBe(
+      'https://pay.example.com/checkout?amount=115.50&currency=USD&ref=INV-0008&email=a%40b.com&name=Ada%20%26%20Co'
+    );
+    const parsed = new URL(link || '');
+    expect(parsed.searchParams.get('name')).toBe('Ada & Co');
+    expect(parsed.searchParams.get('email')).toBe('a@b.com');
+  });
+
+  it('uses the currency fraction digits for the amount', () => {
+    const yen = buildPaymentLink('https://pay.example.com/?amount={amount}', {
+      ...fields,
+      amount: 100.6,
+      currency: 'JPY',
+    });
+    expect(yen).toBe('https://pay.example.com/?amount=101');
+  });
+
+  it('keeps a valid https URL that does not use tokens', () => {
+    expect(buildPaymentLink('https://pay.example.com/pay', fields)).toBe(
+      'https://pay.example.com/pay'
+    );
+  });
+
+  it('rejects http and other non-https URLs', () => {
+    expect(buildPaymentLink(template.replace('https://', 'http://'), fields)).toBeNull();
+    expect(buildPaymentLink('javascript:alert(1)', fields)).toBeNull();
+    expect(paymentLinkTemplateError('http://pay.example.com/{amount}')).toBe(
+      'Online payment link must be an https URL.'
+    );
+    expect(paymentLinkTemplateError('')).toBeNull();
+    expect(paymentLinkTemplateError(template)).toBeNull();
+  });
+
+  it('returns null when the template or a token value is missing', () => {
+    expect(buildPaymentLink(undefined, fields)).toBeNull();
+    expect(buildPaymentLink('   ', fields)).toBeNull();
+    expect(buildPaymentLink(template, { ...fields, invoiceNumber: '  ' })).toBeNull();
+    expect(buildPaymentLink(template, { ...fields, currency: '' })).toBeNull();
+    expect(buildPaymentLink('https://pay.example.com/{notAToken}', fields)).toBeNull();
+  });
+
+  it('returns null for a zero or negative amount', () => {
+    expect(buildPaymentLink(template, { ...fields, amount: 0 })).toBeNull();
+    expect(buildPaymentLink(template, { ...fields, amount: -10 })).toBeNull();
+    expect(buildPaymentLink(template, { ...fields, amount: Number.NaN })).toBeNull();
+    expect(buildPaymentLink(template, { ...fields, amount: 0.001 })).toBeNull();
   });
 });
 

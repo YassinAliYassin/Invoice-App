@@ -15,6 +15,7 @@ import {
 import { downloadCsv } from '../utils/export';
 import {
   addRepeatInterval,
+  buildPaymentLink,
   buildReceiptText,
   buildShareSummary,
   computeDocumentTotals,
@@ -941,6 +942,16 @@ export const InvoiceModule: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      const paymentLink =
+                        i.status !== 'paid' && outstandingBal > 0
+                          ? buildPaymentLink(settings.paymentLinkTemplate, {
+                              amount: outstandingBal,
+                              currency: i.currency,
+                              invoiceNumber: i.invoiceNumber,
+                              clientEmail: i.clientEmail,
+                              clientName: i.clientName,
+                            })
+                          : null;
                       const text = buildShareSummary({
                         kind: 'Invoice',
                         number: i.invoiceNumber,
@@ -951,6 +962,7 @@ export const InvoiceModule: React.FC = () => {
                         dateLabel: 'Due',
                         dateValue: i.dueDate,
                         paymentInstructions: settings.paymentInstructions,
+                        paymentLink,
                       });
                       void navigator.clipboard.writeText(text).then(
                         () => flashSuccess('Invoice summary copied. Paste it into an email or message.'),

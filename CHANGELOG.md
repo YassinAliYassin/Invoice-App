@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional https payment-link template, printed on unpaid invoices and included in share, email, and WhatsApp text.
 - Production-hardening pass: full project **AUDIT.md** with component scores,
   improvement backlog, and tech-debt estimate.
 - Production-grade **README** (overview, features, architecture diagram, install,

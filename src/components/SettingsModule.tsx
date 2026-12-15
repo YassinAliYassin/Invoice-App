@@ -6,7 +6,7 @@ import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RatePanel } from './ui/RatePanel';
 import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send } from 'lucide-react';
 import { isEmailConfigured } from '../utils/email-service';
-import { rateOr, validateBusinessSettings } from '../utils/billing';
+import { paymentLinkTemplateError, rateOr, validateBusinessSettings } from '../utils/billing';
 
 const BRAND_PRESETS = [
   { name: 'Classic Blue', hex: '#2563eb' },
@@ -40,6 +40,7 @@ export const SettingsModule: React.FC = () => {
   const [quotationPrefix, setQuotationPrefix] = useState(settings.quotationPrefix || 'QT-');
   const [nextQuotationNumber, setNextQuotationNumber] = useState(settings.nextQuotationNumber || 1);
   const [paymentInstructions, setPaymentInstructions] = useState(settings.paymentInstructions || '');
+  const [paymentLinkTemplate, setPaymentLinkTemplate] = useState(settings.paymentLinkTemplate || '');
   const [logoUrl, setLogoUrl] = useState<string>(settings.logoUrl || '');
   const [brandColor, setBrandColor] = useState<string>(settings.brandColor || '#2563eb');
   const [overdueAlertTemplate, setOverdueAlertTemplate] = useState(
@@ -63,6 +64,7 @@ export const SettingsModule: React.FC = () => {
     setQuotationPrefix(settings.quotationPrefix || 'QT-');
     setNextQuotationNumber(settings.nextQuotationNumber || 1);
     setPaymentInstructions(settings.paymentInstructions || '');
+    setPaymentLinkTemplate(settings.paymentLinkTemplate || '');
     setLogoUrl(settings.logoUrl || '');
     setBrandColor(settings.brandColor || '#2563eb');
     setOverdueAlertTemplate(settings.overdueAlertTemplate || DEFAULT_OVERDUE_TEMPLATE);
@@ -110,6 +112,11 @@ export const SettingsModule: React.FC = () => {
       setErrorLocal(settingsError);
       return;
     }
+    const linkError = paymentLinkTemplateError(paymentLinkTemplate);
+    if (linkError) {
+      setErrorLocal(linkError);
+      return;
+    }
 
     try {
       await saveSettings({
@@ -125,6 +132,7 @@ export const SettingsModule: React.FC = () => {
         quotationPrefix: quotationPrefix.trim() || 'QT-',
         nextQuotationNumber: Math.max(1, Math.floor(nextQuotationNumber) || 1),
         paymentInstructions: paymentInstructions.trim(),
+        paymentLinkTemplate: paymentLinkTemplate.trim(),
         manualRates: settings.manualRates,
         overdueAlertTemplate,
         logoUrl,
@@ -400,6 +408,30 @@ export const SettingsModule: React.FC = () => {
               placeholder="Bank name, account number, branch, or mobile-money details."
               className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500"
             />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-mono font-semibold text-slate-400">Online payment link</span>
+            <input
+              type="text"
+              value={paymentLinkTemplate}
+              onChange={(e) => setPaymentLinkTemplate(e.target.value)}
+              placeholder="https://pay.example.com/checkout?amount={amount}&currency={currency}&ref={invoice}"
+              spellCheck={false}
+              className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+            />
+            <p className="text-[10px] text-slate-400">
+              Optional https address. Tokens:{' '}
+              <span className="font-mono">{'{amount}'}</span>,{' '}
+              <span className="font-mono">{'{currency}'}</span>,{' '}
+              <span className="font-mono">{'{invoice}'}</span>,{' '}
+              <span className="font-mono">{'{email}'}</span>,{' '}
+              <span className="font-mono">{'{client}'}</span>.
+            </p>
+            {paymentLinkTemplateError(paymentLinkTemplate) && (
+              <p className="text-[11px] text-red-600" role="alert">
+                {paymentLinkTemplateError(paymentLinkTemplate)}
+              </p>
+            )}
           </div>
           <RatePanel />
         </div>
