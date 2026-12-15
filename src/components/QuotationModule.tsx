@@ -30,7 +30,7 @@ import {
   Mail,
   Loader2,
 } from 'lucide-react';
-import { DocumentTemplates } from './DocumentTemplates';
+import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import { downloadCsv } from '../utils/export';
 import { sendBusinessEmail, isEmailConfigured } from '../utils/email-service';
 

@@ -1,11 +1,76 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vitest/config';
+import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from 'vitest/config';
+
+const appName = 'Invoicestack';
+const appDescription =
+  'Invoicestack — modern invoices, quotations, clients, and cash insights for growing businesses.';
 
 export default defineConfig(() => {
+  const plugins = [react(), tailwindcss()];
+  if (process.env.VITEST !== 'true') {
+    plugins.push(
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: null,
+        includeAssets: [
+          'favicon.ico',
+          'favicon.png',
+          'apple-touch-icon.png',
+          'pwa-192.png',
+          'pwa-512.png',
+          'pwa-maskable-512.png',
+          'og.png',
+          'robots.txt',
+          'sitemap.xml',
+        ],
+        manifest: {
+          name: appName,
+          short_name: appName,
+          description: appDescription,
+          theme_color: '#0b1220',
+          background_color: '#f4f6fb',
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          lang: 'en',
+          icons: [
+            { src: '/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: '/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            {
+              src: '/pwa-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          navigateFallback: 'index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,txt,xml}'],
+          // PDF and Firebase load on demand. Leave them out of the precache
+          // so the first visit is not busy downloading them.
+          globIgnores: [
+            '**/node_modules/**/*',
+            'sw.js',
+            'workbox-*.js',
+            '**/pdf-*.js',
+            '**/firebase-*.js',
+          ],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        },
+      })
+    );
+  }
+
   return {
-    plugins: [react(), tailwindcss()],
+    plugins,
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -26,11 +91,32 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 900,
       rollupOptions: {
         output: {
-          manualChunks: {
-            react: ['react', 'react-dom'],
-            icons: ['lucide-react'],
-            pdf: ['jspdf', 'html2canvas'],
-            email: ['@emailjs/browser'],
+          manualChunks(id) {
+            // Keep the Vite preload helper in its own file. Putting it in a
+            // heavy chunk makes the browser download that chunk on startup.
+            if (id.includes('preload-helper')) return 'preload-helper';
+            if (id.includes('node_modules/firebase/') || id.includes('node_modules/@firebase/')) {
+              return 'firebase';
+            }
+            if (
+              id.includes('node_modules/jspdf') ||
+              id.includes('node_modules/html2canvas') ||
+              id.includes('node_modules/canvg') ||
+              id.includes('node_modules/dompurify') ||
+              id.includes('node_modules/fflate') ||
+              id.includes('node_modules/fast-png')
+            ) {
+              return 'pdf';
+            }
+            if (id.includes('node_modules/@emailjs/')) {
+              return 'email';
+            }
+            if (id.includes('node_modules/react-dom') || /node_modules\/react\//.test(id)) {
+              return 'react';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'icons';
+            }
           },
         },
       },

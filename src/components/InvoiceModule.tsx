@@ -5,7 +5,7 @@ import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RateHint } from './ui/RatePanel';
 import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy } from 'lucide-react';
-import { DocumentTemplates } from './DocumentTemplates';
+import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import {
   generatePaymentReminder,
   sendBusinessEmail,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { Filter, Landmark, SlidersHorizontal } from 'lucide-react';
-import { DocumentTemplates } from './DocumentTemplates';
+import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import { formatMoney } from '../utils/export';
 
 export const StatementModule: React.FC = () => {

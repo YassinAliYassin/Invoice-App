@@ -1,30 +1,10 @@
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  signInWithPopup,
-  GoogleAuthProvider,
-  signOut,
-  onAuthStateChanged,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  sendPasswordResetEmail,
-  User as FirebaseUser,
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDocFromServer,
-  collection,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  getDoc,
-  onSnapshot,
-} from 'firebase/firestore';
+import type { Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 import firebaseFile from './firebase-applet-config.json';
 import { resolveFirebaseConfig } from './utils/firebase-config';
+import type { FirebaseSdk } from './firebase-sdk';
+
+export type { FirebaseUser } from './firebase-sdk';
 
 export enum OperationType {
   CREATE = 'create',
@@ -48,27 +28,81 @@ export interface FirestoreErrorInfo {
 }
 
 const firebaseConfig = resolveFirebaseConfig(import.meta.env, firebaseFile);
-const isRealFirebase = firebaseConfig !== null;
 
-let app: ReturnType<typeof initializeApp> | null = null;
-let database: ReturnType<typeof getFirestore> | null = null;
-let firebaseAuth: ReturnType<typeof getAuth> | null = null;
+/** True when env or the checked-in file has a usable Firebase web config. */
+export const isRealFirebase = firebaseConfig !== null;
 
-if (firebaseConfig) {
-  try {
-    app = initializeApp(firebaseConfig);
-    const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
-    database = getFirestore(app, dbId);
-    firebaseAuth = getAuth(app);
-    console.log('Firebase initialized successfully with config:', firebaseConfig.projectId);
-  } catch (error) {
-    console.error('Failed to initialize real Firebase:', error);
+/**
+ * Cloud sync is available only with a real config. The Firebase SDK itself
+ * stays out of the initial download until ensureFirebase() runs.
+ */
+export const isCloudSyncEnabled = isRealFirebase;
+
+export let auth: Auth | null = null;
+export let db: Firestore | null = null;
+
+let sdk: FirebaseSdk | null = null;
+let pending: Promise<FirebaseSdk | null> | null = null;
+
+/**
+ * Dynamically import Firebase when a project is configured.
+ * Returns null in local-only mode (no VITE_FIREBASE_* and a placeholder file).
+ */
+export function ensureFirebase(): Promise<FirebaseSdk | null> {
+  if (!firebaseConfig) return Promise.resolve(null);
+  if (sdk) return Promise.resolve(sdk);
+  if (!pending) {
+    const config = firebaseConfig;
+    pending = import('./firebase-sdk')
+      .then((mod) => {
+        sdk = mod.initFirebase(config);
+        auth = sdk.auth;
+        db = sdk.db;
+        return sdk;
+      })
+      .catch((error) => {
+        console.error('Failed to initialize real Firebase:', error);
+        pending = null;
+        return null;
+      });
   }
+  return pending;
 }
 
-export const db = database;
-export const auth = firebaseAuth;
-export const isCloudSyncEnabled = isRealFirebase && !!db;
+function requiredSdk(): FirebaseSdk {
+  if (!sdk) {
+    throw new Error('Firebase is not ready');
+  }
+  return sdk;
+}
+
+function delegate(name: keyof FirebaseSdk) {
+  return (...args: any[]) => {
+    const fn = requiredSdk()[name];
+    return (fn as (...inner: any[]) => any)(...args);
+  };
+}
+
+export function createGoogleAuthProvider() {
+  const Provider = requiredSdk().GoogleAuthProvider;
+  return new Provider();
+}
+
+export const signInWithPopup = delegate('signInWithPopup');
+export const signOut = delegate('signOut');
+export const onAuthStateChanged = delegate('onAuthStateChanged');
+export const createUserWithEmailAndPassword = delegate('createUserWithEmailAndPassword');
+export const signInWithEmailAndPassword = delegate('signInWithEmailAndPassword');
+export const updateProfile = delegate('updateProfile');
+export const sendPasswordResetEmail = delegate('sendPasswordResetEmail');
+export const collection = delegate('collection');
+export const getDocs = delegate('getDocs');
+export const setDoc = delegate('setDoc');
+export const updateDoc = delegate('updateDoc');
+export const deleteDoc = delegate('deleteDoc');
+export const doc = delegate('doc');
+export const getDoc = delegate('getDoc');
+export const onSnapshot = delegate('onSnapshot');
 
 export function handleFirestoreError(
   error: unknown,
@@ -89,37 +123,3 @@ export function handleFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-export async function testConnection() {
-  if (!isCloudSyncEnabled || !db) return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-testConnection();
-
-export { isRealFirebase };
-export {
-  signInWithPopup,
-  GoogleAuthProvider,
-  signOut,
-  onAuthStateChanged,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  sendPasswordResetEmail,
-  collection,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  getDoc,
-  onSnapshot,
-};
-export type { FirebaseUser };
