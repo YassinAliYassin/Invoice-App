@@ -46,8 +46,10 @@ import {
   dueDateFromTerms,
   localDateString,
   nextFreeNumber,
+  repeatBatchDecision,
   roundMoney,
   seriesAfterUse,
+  type RepeatBatch,
   statusAfterRecordingPayment,
   statusAfterRemovingPayment,
   sumPaymentsForInvoice,
@@ -214,7 +216,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const clearError = () => setErrorLog(null);
   const repeatLocks = useRef<Set<string>>(new Set());
-  const repeatCounts = useRef<Record<string, number>>({});
+  const repeatBatches = useRef<Record<string, RepeatBatch>>({});
 
   const convertCurrency = (
     amount: number,
@@ -1122,14 +1124,17 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       const rule = invoice.repeat;
       if (!rule?.active || !rule.nextDate || rule.nextDate > today) return false;
       if (repeatLocks.current.has(`${invoice.id}:${rule.nextDate}`)) return false;
-      return (repeatCounts.current[invoice.id] || 0) < 3;
+      return repeatBatchDecision(repeatBatches.current[invoice.id], rule.nextDate, today).allow;
     });
     if (!source?.repeat) return;
 
     const occurrence = source.repeat.nextDate;
     const lockKey = `${source.id}:${occurrence}`;
+    const decision = repeatBatchDecision(repeatBatches.current[source.id], occurrence, today);
+    if (!decision.allow) return;
     repeatLocks.current.add(lockKey);
-    repeatCounts.current[source.id] = (repeatCounts.current[source.id] || 0) + 1;
+    const anchorDay = Number(source.issueDate.slice(8, 10)) || undefined;
+    const upcoming = addRepeatInterval(occurrence, source.repeat.interval, anchorDay);
 
     const client = clients.find((row) => row.id === source.clientId);
     const terms =
@@ -1162,9 +1167,11 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         id: source.id,
         repeat: {
           ...repeat,
-          nextDate: addRepeatInterval(occurrence, repeat.interval),
+          nextDate: upcoming,
         },
       });
+      repeatBatches.current[source.id] =
+        upcoming > today ? { count: 0, day: today } : decision.next;
       await saveSettings({
         ...settings,
         nextInvoiceNumber: seriesAfterUse(

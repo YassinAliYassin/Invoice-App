@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addRepeatInterval,
   applyStockForNewInvoice,
   buildShareSummary,
   computeDocumentTotals,
   dueDateFromTerms,
   dueRepeatDates,
   isValidEmail,
+  lineAmounts,
   nextFreeNumber,
   rateOr,
+  repeatBatchDecision,
   roundMoney,
   seriesAfterUse,
   statusAfterRecordingPayment,
@@ -189,6 +192,42 @@ describe('discounts, VAT, numbering, and repeats', () => {
     );
     expect(plan.dates).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
     expect(plan.nextDate).toBe('2026-04-01');
+  });
+
+  it('makes printed line totals add up to the document total', () => {
+    const items = [
+      { description: 'A', quantity: 1, price: 0.05, taxRate: 10 },
+      { description: 'B', quantity: 1, price: 0.05, taxRate: 10 },
+      { description: 'C', quantity: 1, price: 0.05, taxRate: 10 },
+    ];
+    const totals = computeDocumentTotals(items);
+    const lineSum = items.reduce((sum, item) => sum + lineAmounts(item).total, 0);
+    expect(roundMoney(lineSum)).toBe(totals.total);
+    expect(totals.total).toBe(0.18);
+  });
+
+  it('keeps a month-end repeat on the last valid day', () => {
+    expect(addRepeatInterval('2026-01-31', 'monthly', 31)).toBe('2026-02-28');
+    expect(addRepeatInterval('2026-02-28', 'monthly', 31)).toBe('2026-03-31');
+    expect(addRepeatInterval('2024-01-31', 'monthly', 31)).toBe('2024-02-29');
+    const plan = dueRepeatDates(
+      { interval: 'monthly', nextDate: '2026-01-31', active: true },
+      '2026-04-15',
+      3,
+      31
+    );
+    expect(plan.dates).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
+    expect(plan.nextDate).toBe('2026-04-30');
+  });
+
+  it('starts a new repeat batch on a later day instead of blocking the session', () => {
+    const first = repeatBatchDecision(undefined, '2026-01-01', '2026-03-01');
+    expect(first.allow).toBe(true);
+    const full = repeatBatchDecision({ count: 3, day: '2026-03-01' }, '2026-04-01', '2026-03-01');
+    expect(full.allow).toBe(false);
+    const nextDay = repeatBatchDecision(full.next, '2026-03-02', '2026-03-02');
+    expect(nextDay.allow).toBe(true);
+    expect(nextDay.next.count).toBe(1);
   });
 
   it('builds a share summary without a hosted link', () => {

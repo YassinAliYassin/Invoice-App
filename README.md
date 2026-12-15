@@ -88,7 +88,7 @@ Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Pas
 - Line discounts, a VAT on/off switch per document, and a VAT split when lines use different rates. The suggested VAT rate for a new business is 15%, which matches the common South Africa and Zimbabwe standard rate. Change it in Settings.
 - Client payment terms (due on issue, 7, 14, or 30 days) and an optional buyer VAT number.
 - Invoice and quotation numbers from a prefix and a next number you control in Settings (`INV-0001`, `QT-0001`).
-- Repeating invoices. Mark an invoice weekly or monthly. The next draft is created in this browser the next time you open the app on or after that date, up to three at a time. Nothing is sent until you send it.
+- Repeating invoices. Mark an invoice weekly or monthly. The next draft is created in this browser when you open the app on or after that date, up to three per day. A later day can draft the next batch without reloading. Month-end dates stay on the last valid day of the month. Nothing is sent until you send it.
 - Copy a plain-text invoice summary or payment receipt to paste into email. PDF preview is still on the document itself.
 
 How customers should pay (bank or mobile-money details) is a field in Settings and is printed on the document.

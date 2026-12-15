@@ -87,18 +87,18 @@ export function computeDocumentTotals(
   let taxAmount = 0;
   const buckets = new Map<number, { taxable: number; tax: number }>();
 
+  // Round each line the same way the printed row does, then add those cents up.
   for (const item of items) {
-    const gross = item.quantity * item.price;
-    const net = lineNet(item);
-    subtotal += net;
-    discountAmount += gross - net;
-    const rate = vatOn ? Number(item.taxRate) || 0 : 0;
-    const tax = vatOn ? net * (rate / 100) : 0;
-    taxAmount += tax;
+    const amounts = lineAmounts(item, vatOn);
+    const gross = roundMoney(item.quantity * item.price);
+    subtotal += amounts.net;
+    discountAmount += roundMoney(gross - amounts.net);
+    taxAmount += amounts.tax;
     if (vatOn) {
+      const rate = Number(item.taxRate) || 0;
       const bucket = buckets.get(rate) || { taxable: 0, tax: 0 };
-      bucket.taxable += net;
-      bucket.tax += tax;
+      bucket.taxable += amounts.net;
+      bucket.tax += amounts.tax;
       buckets.set(rate, bucket);
     }
   }
@@ -145,29 +145,80 @@ export function dueDateFromTerms(issueDate: string, days: number): string {
   return localDateString(parsed);
 }
 
-export function addRepeatInterval(date: string, interval: RepeatInterval): string {
+/**
+ * Move a repeat date forward one interval.
+ * Monthly dates keep `anchorDay` (usually the original issue day) and land on
+ * that day, or the last day of the month when the month is shorter.
+ * Without an anchor, 31 January would become 3 March via `setMonth`.
+ */
+export function addRepeatInterval(
+  date: string,
+  interval: RepeatInterval,
+  anchorDay?: number
+): string {
   const parsed = new Date(`${date}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return date;
-  if (interval === 'weekly') parsed.setDate(parsed.getDate() + 7);
-  else parsed.setMonth(parsed.getMonth() + 1);
-  return localDateString(parsed);
+  if (interval === 'weekly') {
+    parsed.setDate(parsed.getDate() + 7);
+    return localDateString(parsed);
+  }
+  const wanted =
+    typeof anchorDay === 'number' && anchorDay >= 1 && anchorDay <= 31
+      ? Math.floor(anchorDay)
+      : parsed.getDate();
+  const monthIndex = parsed.getMonth() + 1;
+  const year = parsed.getFullYear() + Math.floor(monthIndex / 12);
+  const month = monthIndex % 12;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return localDateString(new Date(year, month, Math.min(wanted, lastDay)));
 }
 
 /** Dates that should be issued now, and the following date to store on the schedule. */
 export function dueRepeatDates(
   rule: RepeatRule,
   today: string,
-  max = 3
+  max = 3,
+  anchorDay?: number
 ): { dates: string[]; nextDate: string } {
   if (!rule.active || !rule.nextDate) return { dates: [], nextDate: rule.nextDate };
+  const anchor =
+    typeof anchorDay === 'number'
+      ? anchorDay
+      : Number(rule.nextDate.slice(8, 10)) || undefined;
   const dates: string[] = [];
   let cursor = rule.nextDate;
   const limit = Math.max(1, max);
   while (cursor <= today && dates.length < limit) {
     dates.push(cursor);
-    cursor = addRepeatInterval(cursor, rule.interval);
+    cursor = addRepeatInterval(cursor, rule.interval, anchor);
   }
   return { dates, nextDate: cursor };
+}
+
+export const REPEAT_BATCH_LIMIT = 3;
+
+export interface RepeatBatch {
+  count: number;
+  /** Calendar day this batch belongs to. A new day starts another batch. */
+  day: string;
+}
+
+/**
+ * A catch-up batch may draft up to REPEAT_BATCH_LIMIT occurrences.
+ * The count resets when the day changes, so a later due date in the same
+ * open session is not blocked by an earlier batch.
+ */
+export function repeatBatchDecision(
+  batch: RepeatBatch | undefined,
+  nextDate: string,
+  today: string
+): { allow: boolean; next: RepeatBatch } {
+  const current: RepeatBatch =
+    !batch || batch.day !== today ? { count: 0, day: today } : batch;
+  if (nextDate > today || current.count >= REPEAT_BATCH_LIMIT) {
+    return { allow: false, next: current.count >= REPEAT_BATCH_LIMIT ? current : { count: 0, day: today } };
+  }
+  return { allow: true, next: { count: current.count + 1, day: today } };
 }
 
 export function formatSeriesNumber(prefix: string, sequence: number): string {
