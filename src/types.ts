@@ -136,6 +136,12 @@ export interface BusinessSettings {
    * Tokens: {amount} {currency} {invoice} {email} {client}.
    */
   paymentLinkTemplate?: string;
+  /** Optional https chat-completions endpoint for suggesting invoice lines. */
+  aiEndpointUrl?: string;
+  /** Bearer token for the AI endpoint. Stored with these settings. */
+  aiApiKey?: string;
+  /** Model name sent to the endpoint. Empty means the request omits model. */
+  aiModel?: string;
   invoicePrefix?: string;
   nextInvoiceNumber?: number;
   quotationPrefix?: string;
