@@ -4,8 +4,9 @@ import { useBusiness } from '../context/BusinessContext';
 import { CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RatePanel } from './ui/RatePanel';
-import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send } from 'lucide-react';
+import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { isEmailConfigured } from '../utils/email-service';
+import { aiEndpointError } from '../utils/ai-helpers';
 import {
   DEFAULT_REMINDER_TEMPLATE,
   paymentLinkTemplateError,
@@ -51,6 +52,10 @@ export const SettingsModule: React.FC = () => {
   const [emailjsServiceId, setEmailjsServiceId] = useState(settings.emailjsServiceId || '');
   const [emailjsTemplateId, setEmailjsTemplateId] = useState(settings.emailjsTemplateId || '');
   const [emailjsPublicKey, setEmailjsPublicKey] = useState(settings.emailjsPublicKey || '');
+  const [aiEndpointUrl, setAiEndpointUrl] = useState(settings.aiEndpointUrl || '');
+  const [aiApiKey, setAiApiKey] = useState(settings.aiApiKey || '');
+  const [aiModel, setAiModel] = useState(settings.aiModel || '');
+  const [showAiKey, setShowAiKey] = useState(false);
 
   // Keep form in sync when cloud/local settings load or update
   useEffect(() => {
@@ -73,6 +78,9 @@ export const SettingsModule: React.FC = () => {
     setEmailjsServiceId(settings.emailjsServiceId || '');
     setEmailjsTemplateId(settings.emailjsTemplateId || '');
     setEmailjsPublicKey(settings.emailjsPublicKey || '');
+    setAiEndpointUrl(settings.aiEndpointUrl || '');
+    setAiApiKey(settings.aiApiKey || '');
+    setAiModel(settings.aiModel || '');
   }, [settings, user?.email]);
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,6 +127,11 @@ export const SettingsModule: React.FC = () => {
       setErrorLocal(linkError);
       return;
     }
+    const endpointError = aiEndpointError(aiEndpointUrl);
+    if (endpointError) {
+      setErrorLocal(endpointError);
+      return;
+    }
 
     try {
       await saveSettings({
@@ -142,6 +155,9 @@ export const SettingsModule: React.FC = () => {
         emailjsServiceId: emailjsServiceId.trim(),
         emailjsTemplateId: emailjsTemplateId.trim(),
         emailjsPublicKey: emailjsPublicKey.trim(),
+        aiEndpointUrl: aiEndpointUrl.trim(),
+        aiApiKey: aiApiKey.trim(),
+        aiModel: aiModel.trim(),
       });
 
       setSettingsTouched(false);
@@ -542,6 +558,77 @@ export const SettingsModule: React.FC = () => {
                 className="border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
                 autoComplete="off"
               />
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 pt-5 flex flex-col gap-4">
+          <span className="text-xs font-bold text-slate-800 uppercase tracking-widest font-mono flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-blue-600" />
+            AI invoice drafting
+          </span>
+          <p className="text-[10px] text-slate-400 leading-relaxed">
+            Optional. Paste an https chat-completions endpoint. Suggested lines stay on the invoice
+            form until you add them.
+          </p>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-mono font-semibold text-slate-400 uppercase">AI endpoint</span>
+            <input
+              type="text"
+              value={aiEndpointUrl}
+              onChange={(e) => setAiEndpointUrl(e.target.value)}
+              placeholder="https://api.example.com/v1/chat/completions"
+              spellCheck={false}
+              autoComplete="off"
+              className="border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+            />
+            {aiEndpointError(aiEndpointUrl) && (
+              <p className="text-[11px] text-red-600" role="alert">
+                {aiEndpointError(aiEndpointUrl)}
+              </p>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400 uppercase">API key</span>
+              <div className="flex gap-2">
+                <input
+                  type={showAiKey ? 'text' : 'password'}
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="flex-1 border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAiKey((current) => !current)}
+                  className="btn-secondary !px-3"
+                  aria-pressed={showAiKey}
+                >
+                  {showAiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {showAiKey ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-500 leading-relaxed">
+                This key is stored with your business settings and is visible to anyone signed in to
+                this browser or account. Use a key with a spending limit.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-mono font-semibold text-slate-400 uppercase">Model</span>
+              <input
+                type="text"
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+                placeholder="Leave blank to omit"
+                spellCheck={false}
+                autoComplete="off"
+                className="border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 font-mono"
+              />
+              <p className="text-[10px] text-slate-400">
+                Sent only when filled in. An empty model is left out of the request.
+              </p>
             </div>
           </div>
         </div>

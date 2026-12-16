@@ -190,6 +190,9 @@ const defaultSettings = (uid: string): BusinessSettings => ({
   nextQuotationNumber: 1,
   paymentInstructions: '',
   paymentLinkTemplate: '',
+  aiEndpointUrl: '',
+  aiApiKey: '',
+  aiModel: '',
 });
 
 function mapFirebaseAuthError(code: string, fallback: string): string {
