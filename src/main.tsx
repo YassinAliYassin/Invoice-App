@@ -4,6 +4,9 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 import {reloadWhenDraftsAreSaved} from './utils/unsaved-draft';
+import {installAccountSync} from './utils/account-sync';
+
+installAccountSync();
 
 // Production builds register a service worker that refreshes itself.
 // A new build reloads the page once it takes control, unless someone is

@@ -716,6 +716,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   const logoutUser = async () => {
     setErrorLog(null);
     try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
       if (isLocalUser(user) || forceLocalAuth) {
         localSignOut();
         setUser(null);
