@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { formatMoney } from '../utils/currencies';
 import { localDateString, roundMoney, sumPaymentsForInvoice } from '../utils/billing';
-import { debtorsAging, outputVatForMonth } from '../utils/reports';
+import { countsTowardDebt, debtorsAging, outputVatForMonth } from '../utils/reports';
 
 export const ReportsModule: React.FC = () => {
   const { invoices, payments } = useBusiness();
@@ -11,7 +11,7 @@ export const ReportsModule: React.FC = () => {
 
   const aging = useMemo(() => {
     const rows = invoices
-      .filter((invoice) => invoice.status !== 'draft')
+      .filter((invoice) => countsTowardDebt(invoice.status))
       .map((invoice) => ({
         id: invoice.id,
         number: invoice.invoiceNumber,

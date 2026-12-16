@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
+import { useNav } from '../context/NavContext';
 import { Invoice, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -15,7 +16,6 @@ import {
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
 import { PAYMENT_METHODS } from '../utils/payment-methods';
-import { downloadSalesPdf } from '../utils/pdf-text';
 import {
   addRepeatInterval,
   buildPaymentLink,
@@ -23,6 +23,7 @@ import {
   buildShareSummary,
   computeDocumentTotals,
   dueDateFromTerms,
+  lineAmounts,
   nextFreeNumber,
   rateOr,
   reminderAgeLabel,
@@ -47,6 +48,7 @@ export const InvoiceModule: React.FC = () => {
     payments,
     settings
   } = useBusiness();
+  const { intent, clearIntent } = useNav();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'paid' | 'overdue'>('all');
@@ -163,6 +165,12 @@ export const InvoiceModule: React.FC = () => {
     resetForm();
     setShowAddForm(true);
   };
+
+  useEffect(() => {
+    if (intent !== 'new-invoice') return;
+    openCreate();
+    clearIntent();
+  }, [intent, clearIntent]);
 
   const openEdit = (inv: Invoice) => {
     if (inv.status === 'paid') {
@@ -605,14 +613,14 @@ export const InvoiceModule: React.FC = () => {
           {/* Lines subform */}
           <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 mt-2 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">Invoice Billing Items</h4>
+              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">Lines</h4>
               <button
                 type="button"
                 onClick={addLine}
                 className="text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer shadow-sm active:scale-95"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Billing Line Row
+                Add a line
               </button>
             </div>
 
@@ -936,7 +944,7 @@ export const InvoiceModule: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     onClick={() => setSelectedInvoiceForPreview(i)}
-                    className="flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                    className="min-h-11 flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     Preview & Print
@@ -944,7 +952,8 @@ export const InvoiceModule: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      void downloadSalesPdf({
+                      void import('../utils/pdf-text').then(({ downloadSalesPdf }) =>
+                        downloadSalesPdf({
                         kind: 'invoice',
                         number: i.invoiceNumber,
                         status: i.status,
@@ -957,13 +966,16 @@ export const InvoiceModule: React.FC = () => {
                         secondLabel: 'Due',
                         secondDate: i.dueDate,
                         currency: i.currency,
-                        lines: i.items.map((item) => ({
-                          description: item.description,
-                          quantity: item.quantity,
-                          price: `${i.currency} ${item.price.toFixed(2)}`,
-                          tax: i.vatEnabled === false ? '—' : `${item.taxRate || 0}%`,
-                          total: `${i.currency} ${(item.quantity * item.price).toFixed(2)}`,
-                        })),
+                        lines: i.items.map((item) => {
+                          const amounts = lineAmounts(item, i.vatEnabled !== false, minorUnits(i.currency));
+                          return {
+                            description: item.description,
+                            quantity: item.quantity,
+                            price: `${i.currency} ${item.price.toFixed(2)}`,
+                            tax: i.vatEnabled === false ? '-' : `${item.taxRate || 0}%`,
+                            total: `${i.currency} ${amounts.total.toFixed(2)}`,
+                          };
+                        }),
                         totals: [
                           { label: 'Subtotal', value: `${i.currency} ${i.subtotal.toFixed(2)}` },
                           { label: 'VAT', value: `${i.currency} ${i.taxAmount.toFixed(2)}` },
@@ -982,11 +994,12 @@ export const InvoiceModule: React.FC = () => {
                                 clientName: i.clientName,
                               })
                             : null,
-                      })
+                        })
+                      )
                     }
-                    className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                    className="min-h-11 flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold py-2 px-3 rounded-lg text-xs cursor-pointer"
                   >
-                    PDF
+                    Download PDF
                   </button>
 
                   {outstandingBal > 0 && (
@@ -995,10 +1008,10 @@ export const InvoiceModule: React.FC = () => {
                         setActivePaymentInvoice(i);
                         setPayAmount(outstandingBal);
                       }}
-                      className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 shadow-sm cursor-pointer"
+                      className="min-h-11 flex-1 bg-[#1b5e3b] hover:bg-[#164a2f] text-[#f6f3eb] font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5" />
-                      Record Payment
+                      Record payment
                     </button>
                   )}
                 </div>
@@ -1084,8 +1097,11 @@ export const InvoiceModule: React.FC = () => {
         {filteredInvoices.length === 0 && (
           <div className="col-span-full border-2 border-dashed border-zinc-200 rounded-lg p-12 text-center flex flex-col items-center justify-center gap-2 bg-zinc-50/50">
             <FileText className="w-8 h-8 text-zinc-300" />
-            <h5 className="font-bold text-zinc-700">No Invoices Located</h5>
-            <p className="text-xs leading-normal max-w-sm text-zinc-400">Generate professional billing statements with automated calculations of taxes and discounts for corporate registers.</p>
+            <h5 className="font-bold text-zinc-700">No invoices yet</h5>
+            <p className="text-sm leading-normal max-w-sm text-zinc-500">When you finish a job, create an invoice. Add the customer first if they are not in the list.</p>
+            <button type="button" onClick={openCreate} className="btn-primary mt-2">
+              New invoice
+            </button>
           </div>
         )}
       </div>
@@ -1136,7 +1152,7 @@ export const InvoiceModule: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-mono font-medium text-slate-500">Payment Methodology</label>
+                <label className="text-xs font-semibold text-slate-600">How they paid</label>
                 <select
                   value={payMethod}
                   onChange={(e) => setPayMethod(e.target.value)}
