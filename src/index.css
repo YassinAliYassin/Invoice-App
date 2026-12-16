@@ -1,28 +1,57 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Fraunces:opsz,wght@9..144,560;9..144,650;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #d9e6ff;
-  --color-brand-500: #3b82f6;
-  --color-brand-600: #2563eb;
-  --color-brand-700: #1d4ed8;
-  --color-surface: #f4f6fb;
-  --color-ink: #0b1220;
+  --color-bg: #f3efe6;
+  --color-surface: #fffdf8;
+  --color-surface-2: #e7e0d0;
+  --color-ink: #1c1915;
+  --color-muted: #564f46;
+  --color-line: #e0d6c4;
+  --color-primary: #1b5e3b;
+  --color-primary-fg: #f6f3eb;
+  --color-gold: #6f531c;
+  --color-gold-soft: #f3e6c4;
+  --color-danger: #8c382e;
+  --color-danger-soft: #f8e6e2;
+  --color-brand-50: #f3efe6;
+  --color-brand-100: #e7e0d0;
+  --color-brand-500: #1b5e3b;
+  --color-brand-600: #1b5e3b;
+  --color-brand-700: #164a2f;
+  /* Shift the existing blue utilities onto the reference green. */
+  --color-blue-50: #f3efe6;
+  --color-blue-100: #e7f2ea;
+  --color-blue-500: #1b5e3b;
+  --color-blue-600: #1b5e3b;
+  --color-blue-700: #164a2f;
+  --color-indigo-50: #f6f3eb;
+  --color-indigo-100: #e7e0d0;
+  --color-indigo-600: #1b5e3b;
+  --color-indigo-700: #164a2f;
+  --color-slate-50: #f6f3eb;
+  --color-slate-100: #e7e0d0;
+  --color-slate-800: #1c1915;
+  --color-slate-900: #1c1915;
 }
 
 :root {
   color-scheme: light;
-  --bg-app: #f4f6fb;
-  --bg-card: #ffffff;
-  --bg-elevated: #ffffff;
-  --border-soft: rgba(15, 23, 42, 0.08);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
-  --shadow-float: 0 10px 40px rgba(15, 23, 42, 0.12);
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
+  --bg-app: #f3efe6;
+  --bg-card: #fffdf8;
+  --bg-elevated: #fffdf8;
+  --border-soft: #e0d6c4;
+  --shadow-card: 0 1px 2px rgba(28, 25, 21, 0.04);
+  --shadow-float: 0 12px 32px rgba(28, 25, 21, 0.08);
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1.125rem;
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 * {
@@ -73,22 +102,16 @@ body {
 }
 
 .gradient-mesh {
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(59, 130, 246, 0.18), transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, rgba(99, 102, 241, 0.14), transparent 50%),
-    radial-gradient(700px 400px at 50% 100%, rgba(16, 185, 129, 0.08), transparent 45%),
-    var(--bg-app);
+  background: var(--bg-app);
 }
 
 .gradient-sidebar {
-  background:
-    radial-gradient(800px 400px at 0% 0%, rgba(59, 130, 246, 0.25), transparent 50%),
-    radial-gradient(600px 300px at 100% 100%, rgba(99, 102, 241, 0.18), transparent 45%),
-    linear-gradient(180deg, #0b1220 0%, #0f172a 50%, #111827 100%);
+  background: var(--bg-card);
+  color: var(--color-ink);
 }
 
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition-all hover:bg-blue-700 hover:shadow-md hover:shadow-blue-600/25 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#1b5e3b] px-4 py-2.5 text-xs font-bold text-[#f6f3eb] transition-all hover:bg-[#164a2f] active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-secondary {

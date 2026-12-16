@@ -4,7 +4,7 @@ import { useBusiness } from '../context/BusinessContext';
 import { InventoryItem, CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { rateOr, validateInventoryFields } from '../utils/billing';
-import { Plus, Trash2, Search, AlertTriangle, CheckCircle, Package, X, Check, Pencil, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Search, AlertTriangle, CheckCircle, Package, X, Check, Pencil } from 'lucide-react';
 
 export const InventoryModule: React.FC = () => {
   const { inventory, saveInventoryItem, removeInventoryItem, adjustStock, settings } = useBusiness();
@@ -67,54 +67,6 @@ export const InventoryModule: React.FC = () => {
     setType(item.type || 'product');
     setErrorLocal('');
     setShowAddForm(true);
-  };
-
-  const loadSampleCatalog = async () => {
-    const ts = Date.now();
-    const cur = (settings.defaultCurrency as CurrencyCode) || 'USD';
-    const tax = rateOr(settings.defaultTaxRate, 15);
-    const samples = [
-      {
-        id: 'p1_' + ts,
-        name: 'Premium Consulting',
-        sku: 'SRV-CONS',
-        description: 'Business advisory service (hourly)',
-        price: 150,
-        currency: cur,
-        quantity: 999999,
-        minStockLevel: 0,
-        taxRate: tax,
-        type: 'service' as const,
-      },
-      {
-        id: 'p2_' + (ts + 1),
-        name: 'Standard Product Kit',
-        sku: 'PRD-KIT',
-        description: 'Starter product package',
-        price: 89,
-        currency: cur,
-        quantity: 25,
-        minStockLevel: 5,
-        taxRate: tax,
-        type: 'product' as const,
-      },
-      {
-        id: 'p3_' + (ts + 2),
-        name: 'Consumable Parts',
-        sku: 'ITM-PART',
-        description: 'Replacement parts pack',
-        price: 12,
-        currency: cur,
-        quantity: 100,
-        minStockLevel: 20,
-        taxRate: tax,
-        type: 'item' as const,
-      },
-    ];
-    // Sequential saves so local state doesn't race
-    await saveInventoryItem(samples[0]);
-    await saveInventoryItem(samples[1]);
-    await saveInventoryItem(samples[2]);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -533,20 +485,10 @@ export const InventoryModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={openCreate}
-                          className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg cursor-pointer hover:bg-indigo-700"
+                          className="px-4 py-2 bg-[#1b5e3b] text-[#f6f3eb] text-xs font-bold rounded-lg cursor-pointer hover:bg-[#164a2f]"
                         >
                           Add first item
                         </button>
-                        {inventory.length === 0 && (
-                          <button
-                            type="button"
-                            onClick={loadSampleCatalog}
-                            className="px-4 py-2 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg cursor-pointer hover:bg-slate-50 flex items-center gap-1.5"
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                            Load sample catalog
-                          </button>
-                        )}
                       </div>
                     </div>
                   </td>

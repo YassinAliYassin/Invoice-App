@@ -9,7 +9,6 @@ import {
   RefreshCw,
   CheckCircle2,
   Circle,
-  Sparkles,
   Users2,
   FileSpreadsheet,
   FileCheck,
@@ -30,9 +29,10 @@ export const AnalyticsModule: React.FC = () => {
     inventory,
     quotations,
     settings,
+    saveSettings,
     user,
   } = useBusiness();
-  const { goTo, setOpenQuickCreate } = useNav();
+  const { goTo } = useNav();
   const [adviceSummary, setAdviceSummary] = useState('');
   const [adviceBullets, setAdviceBullets] = useState<string[]>([]);
   const [loadingAdvice, setLoadingAdvice] = useState(false);
@@ -231,6 +231,7 @@ export const AnalyticsModule: React.FC = () => {
   const profileReady =
     Boolean(settings.businessName && settings.businessName !== 'My Business') &&
     Boolean(settings.businessEmail);
+  const needsBusinessDetails = !settings.businessAddress?.trim();
   const setupSteps = [
     {
       id: 'profile',
@@ -283,38 +284,63 @@ export const AnalyticsModule: React.FC = () => {
         }
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => goTo('quotations')}>
-              <FileCheck className="w-4 h-4" />
-              Quotations
-            </button>
-            <button type="button" className="btn-primary" onClick={() => setOpenQuickCreate(true)}>
+            <button type="button" className="btn-primary min-h-11" onClick={() => goTo('invoices', 'new-invoice')}>
               <Plus className="w-4 h-4" />
-              New document
+              New invoice
             </button>
           </>
         }
       />
 
+      {needsBusinessDetails && (
+        <form
+          className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-5 grid gap-3 sm:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const address = String(form.get('businessAddress') || '').trim();
+            if (!address) {
+              setErrorLocal('Add the address that should print on invoices.');
+              return;
+            }
+            setErrorLocal('');
+            void saveSettings({
+              ...settings,
+              businessName: String(form.get('businessName') || '').trim() || settings.businessName,
+              businessEmail: String(form.get('businessEmail') || '').trim(),
+              businessPhone: String(form.get('businessPhone') || '').trim(),
+              businessAddress: address,
+              taxId: String(form.get('taxId') || '').trim(),
+            });
+          }}
+        >
+          <div className="sm:col-span-2">
+            <h3 className="font-display text-2xl">Set up your business</h3>
+            <p className="mt-1 text-sm text-[#564f46]">
+              These details print on every invoice and PDF. Nothing is loaded for you.
+            </p>
+          </div>
+          <input name="businessName" required placeholder="Business name" defaultValue={settings.businessName === 'My Business' ? '' : settings.businessName} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="businessEmail" type="email" required placeholder="Email" defaultValue={settings.businessEmail} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="businessPhone" placeholder="Phone" defaultValue={settings.businessPhone} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="taxId" placeholder="VAT number" defaultValue={settings.taxId} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <textarea name="businessAddress" placeholder="Address" defaultValue={settings.businessAddress} rows={2} className="sm:col-span-2 rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <button type="submit" className="btn-primary sm:col-span-2 w-fit">Save business details</button>
+        </form>
+      )}
+
       {showOnboarding && (
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 text-white p-6 sm:p-7 shadow-xl animate-slide-up">
-          <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-blue-500/20 blur-3xl" />
-          <div className="absolute -left-8 bottom-0 w-40 h-40 rounded-full bg-indigo-400/10 blur-2xl" />
-          <div className="relative flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
-            <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-amber-300" />
-              </div>
-              <div>
-                <h3 className="font-bold text-lg tracking-tight">Launch checklist</h3>
-                <p className="text-sm text-blue-100/80 mt-1 max-w-md">
-                  Finish setup to unlock the full sales pipeline — quotes, invoices, and
-                  collections.
-                </p>
-              </div>
+        <div className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
+            <div>
+              <h3 className="font-display text-2xl text-[#1c1915]">Getting started</h3>
+              <p className="text-sm text-[#564f46] mt-1 max-w-md">
+                Add your address, a customer, then your first quote or invoice.
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold bg-white/10 border border-white/10 px-2.5 py-1 rounded-full">
-                {setupDone}/{setupSteps.length}
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-[#564f46]">
+                {setupDone} of {setupSteps.length}
               </span>
               <button
                 type="button"
@@ -322,38 +348,36 @@ export const AnalyticsModule: React.FC = () => {
                   setDismissOnboarding(true);
                   localStorage.setItem('invoicestack_onboarding_done', '1');
                 }}
-                className="text-[11px] text-blue-200 hover:text-white underline cursor-pointer"
+                className="min-h-11 text-xs text-[#564f46] underline cursor-pointer"
               >
                 Dismiss
               </button>
             </div>
           </div>
-          <div className="relative w-full bg-white/10 h-1.5 rounded-full overflow-hidden mb-4">
+          <div className="w-full bg-[#e7e0d0] h-1.5 rounded-full overflow-hidden mb-4">
             <div
-              className="h-full bg-gradient-to-r from-emerald-400 to-cyan-300 rounded-full transition-all duration-500"
+              className="h-full bg-[#1b5e3b] rounded-full transition-all duration-500"
               style={{ width: `${(setupDone / setupSteps.length) * 100}%` }}
             />
           </div>
-          <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
             {setupSteps.map((step) => (
               <button
                 key={step.id}
                 type="button"
                 onClick={() => goTo(step.tab)}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs transition-all cursor-pointer ${
+                className={`min-h-11 flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs cursor-pointer ${
                   step.done
-                    ? 'bg-white/10 text-white/70'
-                    : 'bg-black/20 border border-white/10 hover:bg-white/10 text-white'
+                    ? 'bg-[#f3efe6] text-[#564f46]'
+                    : 'bg-[#f3efe6] border border-[#e0d6c4] text-[#1c1915] hover:border-[#1b5e3b]'
                 }`}
               >
                 {step.done ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#1b5e3b] shrink-0" />
                 ) : (
-                  <Circle className="w-4 h-4 text-blue-200 shrink-0" />
+                  <Circle className="w-4 h-4 text-[#564f46] shrink-0" />
                 )}
-                <span className={step.done ? 'line-through' : 'font-semibold'}>
-                  {step.label}
-                </span>
+                <span className={step.done ? 'line-through' : 'font-semibold'}>{step.label}</span>
               </button>
             ))}
           </div>
@@ -381,7 +405,13 @@ export const AnalyticsModule: React.FC = () => {
         <StatCard
           label="Outstanding"
           value={formatAmount(totalOutstanding)}
-          hint={overdueCount ? `${overdueCount} overdue` : 'All clear'}
+          hint={
+            overdueCount
+              ? `${overdueCount} overdue`
+              : totalOutstanding > 0
+                ? 'Still to collect'
+                : 'All clear'
+          }
           icon={Clock3}
           tone={totalOutstanding > 0 ? 'danger' : 'default'}
           onClick={() => goTo('invoices')}

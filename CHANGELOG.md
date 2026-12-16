@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional https payment-link template, printed on unpaid invoices and included in share, email, and WhatsApp text.
 - Send reminders lists overdue unpaid invoices and dispatches WhatsApp or Email, then records when each invoice was last reminded.
 - Optional https AI endpoint that suggests invoice lines for review before they are added.
+- Zimbabwe payment methods, debtors aging, output VAT, a planning-only payroll estimate, and text PDFs branded ziminvoice.com.
 - Production-hardening pass: full project **AUDIT.md** with component scores,
   improvement backlog, and tech-debt estimate.
 - Production-grade **README** (overview, features, architecture diagram, install,
