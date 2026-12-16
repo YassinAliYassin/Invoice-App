@@ -108,6 +108,11 @@ export interface OutputVatLine {
   invoices: number;
 }
 
+/** Marked-paid invoices are settled even when no payment row was recorded. */
+export function countsTowardDebt(status: string): boolean {
+  return status !== 'draft' && status !== 'paid';
+}
+
 /** VAT on invoices issued in YYYY-MM. Drafts are excluded. */
 export function outputVatForMonth(invoices: VatInvoice[], month: string): OutputVatLine[] {
   const totals = new Map<string, OutputVatLine>();

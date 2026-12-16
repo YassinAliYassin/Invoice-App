@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agingBucket, debtorsAging, outputVatForMonth } from './reports';
+import { agingBucket, countsTowardDebt, debtorsAging, outputVatForMonth } from './reports';
 
 describe('debtors aging', () => {
   const today = '2026-12-15';
@@ -25,6 +25,15 @@ describe('debtors aging', () => {
     expect(usd?.buckets.map((bucket) => bucket.total)).toEqual([7, 10, 0, 20.01]);
     expect(zwg?.buckets.find((bucket) => bucket.id === 'd61')?.total).toBe(5);
     expect(usd?.rows[0].daysOverdue).toBeGreaterThan(usd?.rows[1].daysOverdue || 0);
+  });
+});
+
+describe('countsTowardDebt', () => {
+  it('leaves out drafts and invoices marked paid without a payment row', () => {
+    expect(countsTowardDebt('sent')).toBe(true);
+    expect(countsTowardDebt('overdue')).toBe(true);
+    expect(countsTowardDebt('draft')).toBe(false);
+    expect(countsTowardDebt('paid')).toBe(false);
   });
 });
 
