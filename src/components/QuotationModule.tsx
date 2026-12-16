@@ -12,7 +12,6 @@ import {
   seriesAfterUse,
   validateDocumentDraft,
 } from '../utils/billing';
-import { downloadSalesPdf } from '../utils/pdf-text';
 import {
   Plus,
   Trash2,
@@ -979,7 +978,7 @@ ${settings.businessPhone || ''}
                 <button
                   type="button"
                   onClick={() =>
-                    void downloadSalesPdf({
+                    void import('../utils/pdf-text').then(({ downloadSalesPdf }) => downloadSalesPdf({
                       kind: 'quote',
                       number: q.quotationNumber,
                       status: q.status,
@@ -1006,10 +1005,11 @@ ${settings.businessPhone || ''}
                       ],
                       notes: q.notes,
                     })
+                  )
                   }
-                  className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                  className="min-h-11 flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold py-2 px-3 rounded-lg text-xs cursor-pointer"
                 >
-                  PDF
+                  Download PDF
                 </button>
 
                 <button
@@ -1048,16 +1048,11 @@ ${settings.businessPhone || ''}
           <div className="col-span-full border border-dashed border-slate-200 rounded-xl p-12 text-center flex flex-col items-center justify-center gap-2 bg-slate-50/50">
             <ClipboardCheck className="w-8 h-8 text-slate-300" />
             <h5 className="font-bold text-slate-700">No quotations yet</h5>
-            <p className="text-xs leading-normal max-w-sm text-slate-400">
-              Create a quotation for a client, email it, track acceptance, then
-              convert it to an invoice in one click.
+            <p className="text-sm leading-normal max-w-sm text-slate-500">
+              Price a job before the customer agrees. When they say yes, turn it into an invoice.
             </p>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="mt-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg cursor-pointer hover:bg-indigo-700"
-            >
-              Create first quotation
+            <button type="button" onClick={openCreate} className="btn-primary mt-2 min-h-11">
+              New quote
             </button>
           </div>
         )}
