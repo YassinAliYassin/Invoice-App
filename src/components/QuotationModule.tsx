@@ -7,6 +7,7 @@ import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RateHint } from './ui/RatePanel';
 import {
   computeDocumentTotals,
+  lineAmounts,
   nextFreeNumber,
   rateOr,
   seriesAfterUse,
@@ -991,13 +992,16 @@ ${settings.businessPhone || ''}
                       secondLabel: 'Valid until',
                       secondDate: q.expiryDate,
                       currency: q.currency,
-                      lines: q.items.map((item) => ({
-                        description: item.description,
-                        quantity: item.quantity,
-                        price: `${q.currency} ${item.price.toFixed(2)}`,
-                        tax: q.vatEnabled === false ? '-' : `${item.taxRate || 0}%`,
-                        total: `${q.currency} ${(item.quantity * item.price).toFixed(2)}`,
-                      })),
+                      lines: q.items.map((item) => {
+                        const amounts = lineAmounts(item, q.vatEnabled !== false, minorUnits(q.currency));
+                        return {
+                          description: item.description,
+                          quantity: item.quantity,
+                          price: `${q.currency} ${item.price.toFixed(2)}`,
+                          tax: q.vatEnabled === false ? '-' : `${item.taxRate || 0}%`,
+                          total: `${q.currency} ${amounts.total.toFixed(2)}`,
+                        };
+                      }),
                       totals: [
                         { label: 'Subtotal', value: `${q.currency} ${q.subtotal.toFixed(2)}` },
                         { label: 'VAT', value: `${q.currency} ${q.taxAmount.toFixed(2)}` },

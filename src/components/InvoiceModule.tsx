@@ -23,6 +23,7 @@ import {
   buildShareSummary,
   computeDocumentTotals,
   dueDateFromTerms,
+  lineAmounts,
   nextFreeNumber,
   rateOr,
   reminderAgeLabel,
@@ -965,13 +966,16 @@ export const InvoiceModule: React.FC = () => {
                         secondLabel: 'Due',
                         secondDate: i.dueDate,
                         currency: i.currency,
-                        lines: i.items.map((item) => ({
-                          description: item.description,
-                          quantity: item.quantity,
-                          price: `${i.currency} ${item.price.toFixed(2)}`,
-                          tax: i.vatEnabled === false ? '—' : `${item.taxRate || 0}%`,
-                          total: `${i.currency} ${(item.quantity * item.price).toFixed(2)}`,
-                        })),
+                        lines: i.items.map((item) => {
+                          const amounts = lineAmounts(item, i.vatEnabled !== false, minorUnits(i.currency));
+                          return {
+                            description: item.description,
+                            quantity: item.quantity,
+                            price: `${i.currency} ${item.price.toFixed(2)}`,
+                            tax: i.vatEnabled === false ? '-' : `${item.taxRate || 0}%`,
+                            total: `${i.currency} ${amounts.total.toFixed(2)}`,
+                          };
+                        }),
                         totals: [
                           { label: 'Subtotal', value: `${i.currency} ${i.subtotal.toFixed(2)}` },
                           { label: 'VAT', value: `${i.currency} ${i.taxAmount.toFixed(2)}` },

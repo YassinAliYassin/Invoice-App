@@ -117,17 +117,22 @@ export async function buildPdfBytes(input: PdfDocumentInput): Promise<Uint8Array
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(15, 23, 42);
     for (const row of input.table.rows) {
-      if (y > 260) {
+      x = left;
+      const cells = row.map(
+        (cell, index) => pdf.splitTextToSize(sanitizePdfText(cell), Math.max(8, widths[index] - 2)) as string[]
+      );
+      const rowHeight = Math.max(...cells.map((lines) => lines.length), 1) * 4 + 2;
+      if (y + rowHeight > 270) {
         pdf.addPage();
         y = 18;
       }
-      x = left;
-      row.forEach((cell, index) => {
-        const text = pdf.splitTextToSize(sanitizePdfText(cell), widths[index] - 2) as string[];
-        pdf.text(text, index === 0 ? x : x + widths[index], y, { align: index === 0 ? 'left' : 'right' });
+      cells.forEach((text, index) => {
+        pdf.text(text, index === 0 ? x : x + widths[index], y, {
+          align: index === 0 ? 'left' : 'right',
+        });
         x += widths[index];
       });
-      y += 6;
+      y += rowHeight;
     }
     y += 2;
   }
