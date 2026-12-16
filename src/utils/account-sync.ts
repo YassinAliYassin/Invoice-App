@@ -79,6 +79,8 @@ export async function pushSignedInBooks(): Promise<void> {
     return;
   }
   if (!me.ok) return;
+  const type = me.headers.get('content-type') || '';
+  if (!type.includes('application/json')) return;
   const body = (await me.json()) as { user?: { id?: string } | null };
   if (!body.user?.id || body.user.id !== session.uid) return;
   await fetch('/api/sync', {
