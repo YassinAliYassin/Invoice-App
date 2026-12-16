@@ -12,6 +12,7 @@ import {
   seriesAfterUse,
   validateDocumentDraft,
 } from '../utils/billing';
+import { downloadSalesPdf } from '../utils/pdf-text';
 import {
   Plus,
   Trash2,
@@ -974,6 +975,41 @@ ${settings.businessPhone || ''}
                 >
                   <FileText className="w-4 h-4" />
                   Preview &amp; Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void downloadSalesPdf({
+                      kind: 'quote',
+                      number: q.quotationNumber,
+                      status: q.status,
+                      vatEnabled: q.vatEnabled,
+                      businessName: settings.businessName,
+                      businessLines: [settings.businessAddress, settings.businessEmail, settings.businessPhone].filter(Boolean),
+                      clientName: q.clientName,
+                      clientLines: [q.clientEmail],
+                      issueDate: q.issueDate,
+                      secondLabel: 'Valid until',
+                      secondDate: q.expiryDate,
+                      currency: q.currency,
+                      lines: q.items.map((item) => ({
+                        description: item.description,
+                        quantity: item.quantity,
+                        price: `${q.currency} ${item.price.toFixed(2)}`,
+                        tax: q.vatEnabled === false ? '-' : `${item.taxRate || 0}%`,
+                        total: `${q.currency} ${(item.quantity * item.price).toFixed(2)}`,
+                      })),
+                      totals: [
+                        { label: 'Subtotal', value: `${q.currency} ${q.subtotal.toFixed(2)}` },
+                        { label: 'VAT', value: `${q.currency} ${q.taxAmount.toFixed(2)}` },
+                        { label: 'Total', value: `${q.currency} ${q.total.toFixed(2)}` },
+                      ],
+                      notes: q.notes,
+                    })
+                  }
+                  className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                >
+                  PDF
                 </button>
 
                 <button

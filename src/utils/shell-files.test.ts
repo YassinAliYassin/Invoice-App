@@ -29,7 +29,7 @@ describe('static shell files', () => {
 
   it('includes link-preview tags and the canonical URL', () => {
     const html = read('index.html');
-    expect(html).toContain('<title>Invoicestack · Modern billing</title>');
+    expect(html).toContain('<title>ZimInvoice · ziminvoice.com</title>');
     expect(html).toContain('name="description"');
     expect(html).toContain('rel="canonical" href="https://ziminvoice.com/"');
     expect(html).toContain('property="og:image" content="https://ziminvoice.com/og.png"');
@@ -44,11 +44,12 @@ describe('heavy modules stay off the initial graph', () => {
     expect(firebase).not.toMatch(/^import \{[\s\S]*?\} from ['"]firebase\//m);
     expect(firebase).toContain("import('./firebase-sdk')");
 
-    const pdf = read('src/components/DocumentTemplates.tsx');
+    const pdf = read('src/utils/pdf-text.ts');
     expect(pdf).not.toMatch(/from ['"]jspdf['"]/);
-    expect(pdf).not.toMatch(/from ['"]html2canvas['"]/);
     expect(pdf).toContain("import('jspdf')");
-    expect(pdf).toContain("import('html2canvas')");
+    const templates = read('src/components/DocumentTemplates.tsx');
+    expect(templates).not.toMatch(/from ['"]jspdf['"]/);
+    expect(templates).not.toMatch(/from ['"]html2canvas['"]/);
 
     const email = read('src/utils/email-service.ts');
     expect(email).not.toMatch(/from ['"]@emailjs\/browser['"]/);

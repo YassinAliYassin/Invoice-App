@@ -30,6 +30,7 @@ export const AnalyticsModule: React.FC = () => {
     inventory,
     quotations,
     settings,
+    saveSettings,
     user,
   } = useBusiness();
   const { goTo, setOpenQuickCreate } = useNav();
@@ -294,6 +295,37 @@ export const AnalyticsModule: React.FC = () => {
           </>
         }
       />
+
+      {!profileReady && (
+        <form
+          className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-5 grid gap-3 sm:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void saveSettings({
+              ...settings,
+              businessName: String(form.get('businessName') || '').trim() || settings.businessName,
+              businessEmail: String(form.get('businessEmail') || '').trim(),
+              businessPhone: String(form.get('businessPhone') || '').trim(),
+              businessAddress: String(form.get('businessAddress') || '').trim(),
+              taxId: String(form.get('taxId') || '').trim(),
+            });
+          }}
+        >
+          <div className="sm:col-span-2">
+            <h3 className="font-display text-2xl">Set up your business</h3>
+            <p className="mt-1 text-sm text-[#564f46]">
+              These details print on every invoice and PDF. Nothing is loaded for you.
+            </p>
+          </div>
+          <input name="businessName" required placeholder="Business name" defaultValue={settings.businessName === 'My Business' ? '' : settings.businessName} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="businessEmail" type="email" required placeholder="Email" defaultValue={settings.businessEmail} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="businessPhone" placeholder="Phone" defaultValue={settings.businessPhone} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="taxId" placeholder="VAT number" defaultValue={settings.taxId} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <textarea name="businessAddress" placeholder="Address" defaultValue={settings.businessAddress} rows={2} className="sm:col-span-2 rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <button type="submit" className="btn-primary sm:col-span-2 w-fit">Save business details</button>
+        </form>
+      )}
 
       {showOnboarding && (
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 text-white p-6 sm:p-7 shadow-xl animate-slide-up">

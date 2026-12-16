@@ -14,6 +14,8 @@ import {
   isEmailConfigured,
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
+import { PAYMENT_METHODS } from '../utils/payment-methods';
+import { downloadSalesPdf } from '../utils/pdf-text';
 import {
   addRepeatInterval,
   buildPaymentLink,
@@ -69,7 +71,7 @@ export const InvoiceModule: React.FC = () => {
   // Payment record subform modal state
   const [activePaymentInvoice, setActivePaymentInvoice] = useState<Invoice | null>(null);
   const [payAmount, setPayAmount] = useState<number>(0);
-  const [payMethod, setPayMethod] = useState('Bank Transfer');
+  const [payMethod, setPayMethod] = useState<string>(PAYMENT_METHODS[3]);
   const [payRef, setPayRef] = useState('');
 
   // AI-Reminder Dialog states
@@ -939,6 +941,53 @@ export const InvoiceModule: React.FC = () => {
                     <Eye className="w-3.5 h-3.5" />
                     Preview & Print
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadSalesPdf({
+                        kind: 'invoice',
+                        number: i.invoiceNumber,
+                        status: i.status,
+                        vatEnabled: i.vatEnabled,
+                        businessName: settings.businessName,
+                        businessLines: [settings.businessAddress, settings.businessEmail, settings.businessPhone].filter(Boolean),
+                        clientName: i.clientName,
+                        clientLines: [i.clientEmail],
+                        issueDate: i.issueDate,
+                        secondLabel: 'Due',
+                        secondDate: i.dueDate,
+                        currency: i.currency,
+                        lines: i.items.map((item) => ({
+                          description: item.description,
+                          quantity: item.quantity,
+                          price: `${i.currency} ${item.price.toFixed(2)}`,
+                          tax: i.vatEnabled === false ? '—' : `${item.taxRate || 0}%`,
+                          total: `${i.currency} ${(item.quantity * item.price).toFixed(2)}`,
+                        })),
+                        totals: [
+                          { label: 'Subtotal', value: `${i.currency} ${i.subtotal.toFixed(2)}` },
+                          { label: 'VAT', value: `${i.currency} ${i.taxAmount.toFixed(2)}` },
+                          { label: 'Total', value: `${i.currency} ${i.total.toFixed(2)}` },
+                          { label: 'Balance', value: `${i.currency} ${outstandingBal.toFixed(2)}` },
+                        ],
+                        notes: i.notes,
+                        paymentInstructions: settings.paymentInstructions,
+                        paymentLink:
+                          i.status !== 'paid' && outstandingBal > 0
+                            ? buildPaymentLink(settings.paymentLinkTemplate, {
+                                amount: outstandingBal,
+                                currency: i.currency,
+                                invoiceNumber: i.invoiceNumber,
+                                clientEmail: i.clientEmail,
+                                clientName: i.clientName,
+                              })
+                            : null,
+                      })
+                    }
+                    className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                  >
+                    PDF
+                  </button>
 
                   {outstandingBal > 0 && (
                     <button
@@ -1093,10 +1142,11 @@ export const InvoiceModule: React.FC = () => {
                   onChange={(e) => setPayMethod(e.target.value)}
                   className="border border-slate-200 bg-slate-50 rounded-lg p-2 text-xs"
                 >
-                  <option value="Bank Transfer">Bank Wire Transfer</option>
-                  <option value="Cash">Cash Ledger</option>
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Paypal">Paypal Wallet</option>
+                  {PAYMENT_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
                 </select>
               </div>
 

@@ -22,6 +22,8 @@ import {
   HardDrive,
   Sparkles,
   Bell,
+  PieChart,
+  Wallet,
 } from 'lucide-react';
 
 const AnalyticsModule = lazy(() =>
@@ -38,6 +40,12 @@ const StatementModule = lazy(() =>
 );
 const InventoryModule = lazy(() =>
   import('./components/InventoryModule').then((mod) => ({ default: mod.InventoryModule }))
+);
+const ReportsModule = lazy(() =>
+  import('./components/ReportsModule').then((mod) => ({ default: mod.ReportsModule }))
+);
+const PayrollModule = lazy(() =>
+  import('./components/PayrollModule').then((mod) => ({ default: mod.PayrollModule }))
 );
 const ClientModule = lazy(() =>
   import('./components/ClientModule').then((mod) => ({ default: mod.ClientModule }))
@@ -73,7 +81,9 @@ const navigationItems: {
   { id: 'quotations', label: 'Quotations', short: 'Proposals & estimates', icon: FileCheck, group: 'Sales' },
   { id: 'clients', label: 'Clients', short: 'Customer directory', icon: Users2, group: 'Sales' },
   { id: 'statements', label: 'Statements', short: 'Client ledgers', icon: Landmark, group: 'Finance' },
-  { id: 'inventory', label: 'Inventory', short: 'Products & services', icon: PackageCheck, group: 'Finance' },
+  { id: 'inventory', label: 'Catalogue', short: 'Products & services', icon: PackageCheck, group: 'Finance' },
+  { id: 'payroll', label: 'Payroll', short: 'PAYE estimate', icon: Wallet, group: 'Finance' },
+  { id: 'reports', label: 'Reports', short: 'Aging & VAT', icon: PieChart, group: 'Finance' },
   { id: 'settings', label: 'Settings', short: 'Brand & email', icon: SlidersHorizontal, group: 'System' },
 ];
 
@@ -127,6 +137,10 @@ const AppShell: React.FC = () => {
         return <StatementModule />;
       case 'inventory':
         return <InventoryModule />;
+      case 'payroll':
+        return <PayrollModule />;
+      case 'reports':
+        return <ReportsModule />;
       case 'clients':
         return <ClientModule />;
       case 'settings':
@@ -140,7 +154,7 @@ const AppShell: React.FC = () => {
   const activeMeta = navigationItems.find((n) => n.id === activeTab);
 
   return (
-    <div className="h-screen w-screen flex gradient-mesh text-slate-800 font-sans overflow-hidden selection:bg-blue-600/15 selection:text-blue-800">
+    <div className="h-screen w-screen flex bg-[#f3efe6] text-[#1c1915] font-sans overflow-hidden selection:bg-[#f3e6c4] selection:text-[#1c1915]">
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm sm:hidden"
@@ -150,25 +164,23 @@ const AppShell: React.FC = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed sm:relative inset-y-0 left-0 z-50 w-[272px] gradient-sidebar text-slate-300 flex flex-col border-r border-white/5 shrink-0 transition-transform duration-300 ease-out sm:translate-x-0 ${
+        className={`fixed sm:relative inset-y-0 left-0 z-50 w-[15.5rem] bg-[#fffdf8] text-[#1c1915] flex flex-col border-r border-[#e0d6c4] shrink-0 transition-transform duration-300 ease-out sm:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full sm:translate-x-0'
         }`}
       >
         <div className="p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-black text-white shadow-lg shadow-blue-500/30 text-sm">
-              I
+            <div className="w-9 h-9 rounded-md bg-[#1b5e3b] flex items-center justify-center font-display text-[#f6f3eb] text-lg">
+              Z
             </div>
             <div>
-              <p className="text-[15px] font-extrabold text-white tracking-tight leading-none">
-                Invoicestack
-              </p>
-              <p className="text-[10px] text-slate-400 mt-1 font-medium">Modern billing OS</p>
+              <p className="font-display text-xl leading-none text-[#1c1915]">ZimInvoice</p>
+              <p className="text-xs text-[#564f46] mt-1">ziminvoice.com</p>
             </div>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="sm:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            className="sm:hidden p-1.5 rounded-md text-[#564f46] hover:bg-[#e7e0d0] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -181,7 +193,7 @@ const AppShell: React.FC = () => {
               setOpenQuickCreate(true);
               setMobileMenuOpen(false);
             }}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-white text-slate-900 font-bold text-xs py-2.5 hover:bg-blue-50 transition-all cursor-pointer shadow-lg shadow-black/20"
+            className="w-full flex items-center justify-center gap-2 rounded-md bg-[#1b5e3b] text-[#f6f3eb] font-semibold text-sm min-h-11 hover:bg-[#164a2f] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Quick create
@@ -197,7 +209,7 @@ const AppShell: React.FC = () => {
             if (!items.length) return null;
             return (
               <div key={group}>
-                <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#564f46]">
                   {group}
                 </p>
                 <div className="space-y-0.5">
@@ -211,26 +223,22 @@ const AppShell: React.FC = () => {
                           setActiveTab(item.id);
                           setMobileMenuOpen(false);
                         }}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer group ${
+                        className={`w-full flex items-center gap-3 px-3 min-h-11 rounded-md text-left transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-white/10 text-white shadow-inner border border-white/10'
-                            : 'text-slate-400 hover:bg-white/5 hover:text-white border border-transparent'
+                            ? 'bg-[#1b5e3b] text-[#f6f3eb]'
+                            : 'text-[#1c1915] hover:bg-[#e7e0d0]'
                         }`}
                       >
                         <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                            isActive
-                              ? 'bg-blue-500 text-white shadow-md shadow-blue-500/30'
-                              : 'bg-white/5 text-slate-400 group-hover:text-white'
-                          }`}
+                          className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
                         >
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className={`text-[13px] font-semibold truncate ${isActive ? 'text-white' : ''}`}>
+                          <p className="text-sm font-semibold truncate">
                             {item.label}
                           </p>
-                          <p className="text-[10px] text-slate-500 truncate">{item.short}</p>
+                          <p className={`text-[10px] truncate ${isActive ? 'text-[#f6f3eb]/80' : 'text-[#564f46]'}`}>{item.short}</p>
                         </div>
                       </button>
                     );
@@ -241,9 +249,9 @@ const AppShell: React.FC = () => {
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/5">
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5">
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-300 mb-1.5">
+        <div className="p-4 border-t border-[#e0d6c4]">
+          <div className="rounded-md bg-[#f3efe6] border border-[#e0d6c4] p-3.5">
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-[#1c1915] mb-1.5">
               {connectionMode === 'firestore' ? (
                 <>
                   <Cloud className="w-3.5 h-3.5 text-emerald-400" />
@@ -259,7 +267,7 @@ const AppShell: React.FC = () => {
                 <Loader2 className="w-3 h-3 animate-spin text-emerald-400 ml-auto" />
               )}
             </div>
-            <p className="text-[10px] text-slate-500 leading-relaxed">
+            <p className="text-[10px] text-[#564f46] leading-relaxed">
               {connectionMode === 'firestore'
                 ? 'Live multi-device ledger via Firebase.'
                 : 'Private browser accounts — enable Auth for cloud sync.'}
@@ -270,7 +278,7 @@ const AppShell: React.FC = () => {
 
       {/* Main */}
       <main className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-        <header className="h-16 px-4 sm:px-8 flex items-center justify-between shrink-0 border-b border-slate-200/70 bg-white/70 backdrop-blur-xl">
+        <header className="h-16 px-4 sm:px-8 flex items-center justify-between shrink-0 border-b border-[#e0d6c4] bg-[#fffdf8]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -280,7 +288,7 @@ const AppShell: React.FC = () => {
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-extrabold text-slate-900 truncate">
+                <h2 className="font-display text-2xl text-[#1c1915] truncate">
                   {activeMeta?.label}
                 </h2>
                 {openCount > 0 && activeTab === 'analytics' && (
