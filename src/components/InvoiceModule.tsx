@@ -6,7 +6,7 @@ import { Invoice, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RateHint } from './ui/RatePanel';
-import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy, Bell } from 'lucide-react';
+import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy, Bell, Sparkles } from 'lucide-react';
 import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import { ReminderPanel } from './ReminderPanel';
 import {
@@ -15,6 +15,7 @@ import {
   isEmailConfigured,
 } from '../utils/email-service';
 import { downloadCsv } from '../utils/export';
+import { suggestInvoiceItems, type AIInvoiceSuggestion } from '../utils/ai-helpers';
 import { PAYMENT_METHODS } from '../utils/payment-methods';
 import {
   addRepeatInterval,
@@ -69,6 +70,10 @@ export const InvoiceModule: React.FC = () => {
   const [lineItems, setLineItems] = useState<InvoiceItem[]>([
     { id: "1", description: "", quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }
   ]);
+  const [draftPrompt, setDraftPrompt] = useState('');
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftError, setDraftError] = useState('');
+  const [draftSuggestions, setDraftSuggestions] = useState<AIInvoiceSuggestion[] | null>(null);
 
   // Payment record subform modal state
   const [activePaymentInvoice, setActivePaymentInvoice] = useState<Invoice | null>(null);
@@ -157,8 +162,50 @@ export const InvoiceModule: React.FC = () => {
     setVatEnabled(true);
     setRepeatInterval('none');
     setLineItems([{ id: '1', description: '', quantity: 1, price: 0, taxRate: rateOr(settings.defaultTaxRate, 15), discountPercent: 0 }]);
+    setDraftPrompt('');
+    setDraftError('');
+    setDraftSuggestions(null);
     setShowAddForm(false);
     setErrorLocal('');
+  };
+
+  const requestSuggestedLines = async () => {
+    setDraftError('');
+    setDraftSuggestions(null);
+    setDraftBusy(true);
+    try {
+      const suggested = await suggestInvoiceItems(draftPrompt, {
+        currency,
+        businessName: settings.businessName,
+        defaultTaxRate: rateOr(settings.defaultTaxRate, 15),
+        aiEndpointUrl: settings.aiEndpointUrl,
+        aiApiKey: settings.aiApiKey,
+        aiModel: settings.aiModel,
+      });
+      setDraftSuggestions(suggested);
+    } catch (err) {
+      setDraftError(err instanceof Error ? err.message : 'Could not suggest invoice lines.');
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const addSuggestedLines = () => {
+    if (!draftSuggestions?.length) return;
+    const stamp = Date.now().toString();
+    const next = draftSuggestions.map((item, index) => ({
+      id: `ai_${stamp}_${index}`,
+      description: item.description,
+      quantity: item.quantity,
+      price: item.price,
+      taxRate: item.taxRate,
+      discountPercent: 0,
+    }));
+    const onlyBlank =
+      lineItems.length === 1 && !lineItems[0].description.trim() && !lineItems[0].price;
+    setLineItems(onlyBlank ? next : [...lineItems, ...next]);
+    setDraftSuggestions(null);
+    setDraftPrompt('');
   };
 
   const openCreate = () => {
@@ -191,6 +238,9 @@ export const InvoiceModule: React.FC = () => {
     );
     setVatEnabled(inv.vatEnabled !== false);
     setRepeatInterval(inv.repeat?.active ? inv.repeat.interval : 'none');
+    setDraftPrompt('');
+    setDraftError('');
+    setDraftSuggestions(null);
     setShowAddForm(true);
     setErrorLocal('');
   };
@@ -608,6 +658,61 @@ export const InvoiceModule: React.FC = () => {
                 className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 font-mono"
               />
             </div>
+          </div>
+
+          <div className="border border-slate-200 rounded-xl p-4 bg-white flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">
+                Suggest lines
+              </h4>
+              <button
+                type="button"
+                onClick={() => void requestSuggestedLines()}
+                disabled={draftBusy}
+                className="text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {draftBusy ? 'Suggesting…' : 'Suggest lines'}
+              </button>
+            </div>
+            <textarea
+              value={draftPrompt}
+              onChange={(event) => setDraftPrompt(event.target.value)}
+              rows={2}
+              placeholder="Describe the work, for example: two days of on-site installation and a call-out fee."
+              className="border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white rounded-lg p-2 text-xs outline-none focus:border-blue-500 resize-none"
+            />
+            {draftError && (
+              <p className="text-[11px] text-red-600" role="alert">
+                {draftError}
+              </p>
+            )}
+            {draftSuggestions && (
+              <div className="border border-indigo-100 bg-indigo-50/40 rounded-lg p-3 flex flex-col gap-2">
+                <p className="text-[11px] font-semibold text-slate-600">
+                  Review these lines, then add them to the invoice.
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {draftSuggestions.map((item, index) => (
+                    <li key={`${item.description}-${index}`} className="text-xs text-slate-700 font-mono">
+                      {item.description} · qty {item.quantity} · {currency} {item.price.toFixed(2)} · VAT {item.taxRate}%
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex gap-2">
+                  <button type="button" onClick={addSuggestedLines} className="btn-primary !py-1.5">
+                    Add these lines
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftSuggestions(null)}
+                    className="btn-secondary !py-1.5"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Lines subform */}
