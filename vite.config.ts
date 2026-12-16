@@ -4,9 +4,9 @@ import path from 'path';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
-const appName = 'Invoicestack';
+const appName = 'ZimInvoice';
 const appDescription =
-  'Invoicestack — modern invoices, quotations, clients, and cash insights for growing businesses.';
+  'ZimInvoice — quotes, tax invoices, and payroll estimates for Zimbabwean businesses.';
 
 export default defineConfig(() => {
   const plugins = [react(), tailwindcss()];

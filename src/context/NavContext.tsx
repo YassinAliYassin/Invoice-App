@@ -6,6 +6,8 @@ export type AppTab =
   | 'quotations'
   | 'statements'
   | 'inventory'
+  | 'payroll'
+  | 'reports'
   | 'clients'
   | 'settings';
 

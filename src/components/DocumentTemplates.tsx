@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Invoice, Quotation, Client } from '../types';
 import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
+import { downloadSalesPdf } from '../utils/pdf-text';
 import { useBusiness } from '../context/BusinessContext';
 import { sendBusinessEmail } from '../utils/email-service';
 import {
@@ -52,36 +53,61 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
   // PDF Export function
   const handleExportPDF = async () => {
-    const element = document.getElementById('print-sheet');
-    if (!element) return;
-
+    if (isStatement) {
+      window.print();
+      return;
+    }
     try {
-      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-        import('html2canvas'),
-        import('jspdf'),
-      ]);
-      const canvas = await html2canvas(element, {
-        scale: 2, // Higher quality
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
+      await downloadSalesPdf({
+        kind: isInvoice ? 'invoice' : 'quote',
+        number: docNo,
+        status: document?.status,
+        vatEnabled: document?.vatEnabled,
+        businessName: businessProfile.businessName,
+        businessLines: [
+          businessProfile.businessAddress,
+          businessProfile.businessEmail,
+          businessProfile.businessPhone,
+          businessProfile.taxId ? `VAT ${businessProfile.taxId}` : '',
+        ].filter(Boolean),
+        clientName: clientName || 'Client',
+        clientLines: [clientEmail, clientPhone, clientAddress].filter(Boolean),
+        issueDate: isInvoice || isQuotation ? document?.issueDate || '' : '',
+        secondLabel: dueLabel || 'Date',
+        secondDate: dueValue || '',
+        currency: docCurrency,
+        lines: items.map((item: { description: string; quantity: number; price: number; taxRate?: number; discountPercent?: number }) => {
+          const amounts = lineAmounts(
+            { ...item, taxRate: item.taxRate || 0 },
+            vatOn,
+            minorUnits(docCurrency)
+          );
+          return {
+            description: item.description,
+            quantity: item.quantity,
+            price: money(item.price),
+            tax: vatOn ? `${item.taxRate || 0}%` : '-',
+            total: money(amounts.total),
+          };
+        }),
+        totals: [
+          { label: 'Subtotal', value: money(document?.subtotal || 0) },
+          ...(priced && priced.discountAmount > 0
+            ? [{ label: 'Discount', value: money(priced.discountAmount) }]
+            : []),
+          ...(priced?.vatBreakdown || []).map((bucket) => ({
+            label: vatOn ? `VAT ${bucket.rate}%` : 'VAT',
+            value: money(bucket.tax),
+          })),
+          { label: 'Total', value: money(document?.total || 0) },
+        ],
+        notes: document?.notes,
+        paymentInstructions: settings.paymentInstructions,
+        paymentLink: invoicePaymentLink,
       });
-      
-      const imgData = canvas.toDataURL('image/jpeg', 1.0);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'px',
-        format: 'a4',
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`${isInvoice ? 'Invoice' : isQuotation ? 'Quotation' : 'Statement'}_${docNo}.pdf`);
     } catch (error) {
       console.error('PDF Generation Error:', error);
-      alert('Failed to generate PDF. Please try printing to PDF via the browser instead.');
+      alert(error instanceof Error ? error.message : 'The PDF could not be saved.');
     }
   };
 
@@ -243,10 +269,10 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       : null;
 
   return (
-    <div className="fixed inset-0 bg-neutral-900/60 backdrop-blur-sm z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
+    <div className="fixed inset-0 bg-[#1c1915]/40 z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
       
       {/* Sidebar Tool Controller - HIDDEN on PRINT */}
-      <div className="w-full md:w-80 bg-neutral-900 border-b md:border-b-0 md:border-r border-neutral-800 p-6 flex flex-col gap-6 text-white overflow-y-auto shrink-0 print:hidden">
+      <div className="w-full md:w-80 bg-[#fffdf8] border-b md:border-b-0 md:border-r border-[#e0d6c4] p-6 flex flex-col gap-6 text-[#1c1915] overflow-y-auto shrink-0 print:hidden">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-5 h-5 text-indigo-400" />
@@ -373,7 +399,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       <div id="print-sheet-wrapper" className="flex-1 bg-neutral-800 print:bg-white overflow-y-auto p-4 sm:p-8 flex justify-center">
         <div
           id="print-sheet"
-          className={`w-full max-w-4xl bg-white text-zinc-900 rounded-lg shadow-2xl relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:p-0 my-auto`}
+          className={`w-full max-w-3xl bg-white text-[#1c1915] rounded-lg shadow-sm border border-[#e0d6c4] relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:border-0 print:p-0 my-auto`}
         >
           {/* SECURED WATERMARK BADGE */}
           {showWatermark && (
@@ -405,9 +431,20 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
             </div>
 
             <div className="text-right sm:text-right">
-              <h2 className="text-3xl font-black uppercase tracking-tight mb-2" style={{ color: accentColor }}>
-                {isInvoice ? (document?.status === 'paid' ? 'OFFICIAL RECEIPT' : 'INVOICE') : isQuotation ? 'QUOTATION' : 'FINANCIAL STATEMENT'}
+              <h2 className="font-display text-3xl tracking-tight mb-2 text-[#1c1915]">
+                {isInvoice
+                  ? document?.status === 'paid'
+                    ? 'Receipt'
+                    : document?.vatEnabled !== false
+                      ? 'Tax invoice'
+                      : 'Invoice'
+                  : isQuotation
+                    ? 'Quotation'
+                    : 'Statement'}
               </h2>
+              <p className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{ color: accentColor }}>
+                {document?.status || 'draft'}
+              </p>
               <div className="text-xs text-zinc-500 font-mono">
                 <span className="font-semibold text-zinc-700">Ref No:</span> {docNo}
               </div>
@@ -626,10 +663,9 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
           )}
 
           {/* FOOTER METADATA MARKUP */}
-          <div className="mt-14 pt-6 border-t border-zinc-100 text-center text-zinc-400 text-[10px] leading-relaxed flex flex-col items-center justify-center gap-1">
-            <span>Corporate Address: {businessProfile.businessAddress}</span>
-            <span>Document dispatched virtually via Google Workspace Secure Gateways.</span>
-            <span className="font-semibold text-zinc-600">Generated by Invoice & Inventory Suite</span>
+          <div className="mt-16 pt-6 border-t border-[#e0d6c4] text-[#564f46] text-[11px] leading-relaxed">
+            <p>Not a ZIMRA fiscal tax invoice.</p>
+            <p className="mt-1 font-semibold text-[#1c1915]">ziminvoice.com</p>
           </div>
 
         </div>
