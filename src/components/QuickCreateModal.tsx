@@ -13,28 +13,29 @@ const actions = [
   {
     id: 'invoices' as const,
     title: 'New invoice',
-    desc: 'Bill a client with line items & tax',
+    desc: 'Open a blank invoice straight away',
+    intent: 'new-invoice' as const,
     icon: FileSpreadsheet,
     color: 'bg-blue-50 text-blue-600 border-blue-100',
   },
   {
     id: 'quotations' as const,
     title: 'New quotation',
-    desc: 'Send a proposal and convert later',
+    desc: 'Price the job before they agree',
     icon: FileCheck,
     color: 'bg-indigo-50 text-indigo-600 border-indigo-100',
   },
   {
     id: 'clients' as const,
     title: 'New client',
-    desc: 'Add billing contact details',
+    desc: 'Save who you bill',
     icon: Users2,
     color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
   },
   {
     id: 'inventory' as const,
     title: 'New product / service',
-    desc: 'Catalog pricing for quick line items',
+    desc: 'Save a price you use often',
     icon: PackageCheck,
     color: 'bg-amber-50 text-amber-600 border-amber-100',
   },
@@ -57,8 +58,8 @@ export const QuickCreateModal: React.FC = () => {
               <Zap className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-900">Quick create</p>
-              <p className="text-[11px] text-slate-400">Jump straight into a workflow</p>
+              <p className="text-sm font-bold text-slate-900">Create</p>
+              <p className="text-[11px] text-slate-400">Invoice, quote, customer, or price</p>
             </div>
           </div>
           <button
@@ -76,7 +77,7 @@ export const QuickCreateModal: React.FC = () => {
               <button
                 key={a.id}
                 type="button"
-                onClick={() => goTo(a.id)}
+                onClick={() => goTo(a.id, 'intent' in a ? a.intent : undefined)}
                 className="flex items-start gap-3 p-3.5 rounded-xl border border-transparent hover:border-slate-200 hover:bg-slate-50 text-left transition-all cursor-pointer group"
               >
                 <div

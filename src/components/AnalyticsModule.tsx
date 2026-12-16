@@ -33,7 +33,7 @@ export const AnalyticsModule: React.FC = () => {
     saveSettings,
     user,
   } = useBusiness();
-  const { goTo, setOpenQuickCreate } = useNav();
+  const { goTo } = useNav();
   const [adviceSummary, setAdviceSummary] = useState('');
   const [adviceBullets, setAdviceBullets] = useState<string[]>([]);
   const [loadingAdvice, setLoadingAdvice] = useState(false);
@@ -284,13 +284,9 @@ export const AnalyticsModule: React.FC = () => {
         }
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => goTo('quotations')}>
-              <FileCheck className="w-4 h-4" />
-              Quotations
-            </button>
-            <button type="button" className="btn-primary" onClick={() => setOpenQuickCreate(true)}>
+            <button type="button" className="btn-primary min-h-11" onClick={() => goTo('invoices', 'new-invoice')}>
               <Plus className="w-4 h-4" />
-              New document
+              New invoice
             </button>
           </>
         }

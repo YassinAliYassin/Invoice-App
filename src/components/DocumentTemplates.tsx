@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Invoice, Quotation, Client } from '../types';
 import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
-import { downloadSalesPdf } from '../utils/pdf-text';
 import { useBusiness } from '../context/BusinessContext';
 import { sendBusinessEmail } from '../utils/email-service';
 import {
@@ -58,6 +57,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       return;
     }
     try {
+      const { downloadSalesPdf } = await import('../utils/pdf-text');
       await downloadSalesPdf({
         kind: isInvoice ? 'invoice' : 'quote',
         number: docNo,
