@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { isValidEmail } from '../utils/billing';
+import { booksToMigrate, writeLocalBooks } from '../utils/account-sync';
+import { setLocalSession } from '../utils/localAuth';
 import {
   Mail,
   Lock,
@@ -39,6 +41,11 @@ export const AuthPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [codeEmail, setCodeEmail] = useState('');
+  const [codeName, setCodeName] = useState('');
+  const [codeValue, setCodeValue] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [codeBusy, setCodeBusy] = useState(false);
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
@@ -90,6 +97,89 @@ export const AuthPage: React.FC = () => {
     }
   };
 
+  const requestEmailCode = async () => {
+    setError('');
+    setSuccess('');
+    if (!isValidEmail(codeEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setCodeBusy(true);
+    try {
+      const response = await fetch('/api/auth/request-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email: codeEmail.trim() }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setError(body.error || 'Email sign-in is not available on this host yet. You can keep using this browser.');
+        return;
+      }
+      setCodeSent(true);
+      setSuccess('Check your email for a 6 digit code. It expires in 10 minutes.');
+    } catch {
+      setError('Email sign-in is not available right now. You can keep working in this browser.');
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const verifyEmailCode = async () => {
+    setError('');
+    setSuccess('');
+    setCodeBusy(true);
+    const prior = booksToMigrate();
+    try {
+      const response = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: codeEmail.trim(),
+          code: codeValue.trim(),
+          displayName: codeName.trim(),
+        }),
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        hasData?: boolean;
+        user?: { id: string; email: string; displayName: string };
+      };
+      if (!response.ok || !body.user) {
+        setError(body.error || 'That code could not be checked.');
+        return;
+      }
+      if (!body.hasData && prior && Object.keys(prior.snapshot).length) {
+        writeLocalBooks(body.user.id, prior.snapshot);
+        await fetch('/api/sync', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(prior.snapshot),
+        });
+      } else if (body.hasData) {
+        const remote = await fetch('/api/sync', { credentials: 'same-origin' });
+        if (remote.ok) {
+          const synced = (await remote.json()) as { payload?: Record<string, unknown> };
+          if (synced.payload) writeLocalBooks(body.user.id, synced.payload);
+        }
+      }
+      setLocalSession({
+        uid: body.user.id,
+        email: body.user.email,
+        displayName: body.user.displayName,
+        emailVerified: true,
+      });
+      window.location.reload();
+    } catch {
+      setError('Email sign-in is not available right now. You can keep working in this browser.');
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setError('');
     setSuccess('');
@@ -119,7 +209,7 @@ export const AuthPage: React.FC = () => {
             </div>
             <div>
               <span className="text-xl font-extrabold text-white tracking-tight block leading-none">
-                Invoicestack
+                ZimInvoice
               </span>
               <span className="text-[10px] text-blue-100/70 font-semibold uppercase tracking-wider">
                 Modern billing OS
@@ -422,6 +512,48 @@ export const AuthPage: React.FC = () => {
               </>
             )}
 
+            <div className="mt-6 border-t border-slate-100 pt-5">
+              <p className="text-xs font-semibold text-slate-700">Email code</p>
+              <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+                Passwordless sign-in. The code is emailed, stored only as a hash, and expires in 10
+                minutes. Your books then sync across devices. Without the Cloudflare service, this
+                browser still works on its own.
+              </p>
+              <div className="mt-3 flex flex-col gap-2">
+                <input
+                  type="email"
+                  value={codeEmail}
+                  onChange={(event) => setCodeEmail(event.target.value)}
+                  placeholder="you@company.com"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  value={codeName}
+                  onChange={(event) => setCodeName(event.target.value)}
+                  placeholder="Your name, the first time"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+                {codeSent && (
+                  <input
+                    inputMode="numeric"
+                    value={codeValue}
+                    onChange={(event) => setCodeValue(event.target.value)}
+                    placeholder="6 digit code"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-mono"
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={codeBusy}
+                  onClick={() => void (codeSent ? verifyEmailCode() : requestEmailCode())}
+                  className="btn-primary"
+                >
+                  {codeBusy ? 'Please wait…' : codeSent ? 'Sign in with code' : 'Email me a code'}
+                </button>
+              </div>
+            </div>
+
             {(!cloudAuthAvailable || usingLocalAuth) && (
               <p className="mt-4 text-[11px] text-center text-slate-400 leading-relaxed">
                 Running in <strong className="text-slate-500">local account mode</strong> —
@@ -434,7 +566,7 @@ export const AuthPage: React.FC = () => {
           </div>
 
           <p className="text-center text-[11px] text-slate-400 mt-6">
-            By continuing you agree to use Invoicestack for legitimate business invoicing.
+            By continuing you agree to use ZimInvoice for legitimate business invoicing.
           </p>
         </div>
       </div>

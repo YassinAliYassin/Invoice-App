@@ -38,7 +38,35 @@ If they are listed in the manifest like ordinary files, Pages stores them as pla
 
 After deploying, check that `curl -sI https://SITE/` shows `x-frame-options: DENY`, and that `https://SITE/_headers` does not return the file contents.
 
-No env vars are required for a working public site. Accounts and invoices stay in each visitor's browser.
+No env vars are required for a working public site. Without the account service below, invoices stay in each visitor's browser.
+
+## Email sign-in (Cloudflare D1)
+
+This is optional until the database and secrets exist. The site keeps working offline without them. Do not commit real ids or keys.
+
+1. Create a D1 database named `ziminvoice` in the Cloudflare dashboard (or `npx wrangler d1 create ziminvoice`). Copy its id into `database_id` in `wrangler.toml`, replacing the placeholder `00000000-0000-0000-0000-000000000000`.
+2. Apply the migration:
+
+```bash
+npx wrangler d1 migrations apply ziminvoice --remote
+```
+
+3. Set these Pages secrets (Production and Preview). None of them belong in git:
+
+| Secret | Purpose |
+| --- | --- |
+| `AUTH_CODE_PEPPER` | Long random string mixed into code and session hashes |
+| `EMAIL_PROVIDER` | `log` (local only), `resend`, `postmark`, or `http` |
+| `EMAIL_API_KEY` | Provider API key. Omit when `EMAIL_PROVIDER=log` |
+| `EMAIL_FROM` | From address the provider allows, for example `ZimInvoice <codes@ziminvoice.com>` |
+| `EMAIL_API_URL` | Only for `EMAIL_PROVIDER=http`. A POST endpoint that accepts `{ to, from, subject, text }` and a bearer token |
+
+`log` prints the sign-in code to the function log so local `wrangler pages dev` works. Do not use `log` in production.
+
+4. Bind the D1 database to the Pages project as `DB` (the name in `wrangler.toml`). Pages Functions in `functions/` then serve `/api/auth/request-code`, `/api/auth/verify`, `/api/auth/me`, `/api/auth/logout`, and `/api/sync`.
+5. Redeploy the Pages project. The first successful email sign-in copies the books already in that browser into the empty account. Later edits sync back. If the account already has books, those replace the browser copy.
+
+Direct Upload of `dist/` does not upload the `functions/` directory. Email sign-in needs a Git or Wrangler deploy so the Functions are published with the site. Keep sending `_headers` and `_redirects` as their own form fields when using Direct Upload for the static files.
 
 ## Optional: Firebase cloud sync
 
