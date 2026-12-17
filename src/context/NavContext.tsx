@@ -9,9 +9,14 @@ export type AppTab =
   | 'payroll'
   | 'reports'
   | 'clients'
+  | 'expenses'
   | 'settings';
 
-export type NavIntent = 'new-invoice' | null;
+export type NavIntent = 'new-invoice' | 'new-client' | 'new-expense' | null;
+
+export type DashboardPeriod = 'month' | 'quarter' | 'year' | 'all';
+
+export type SettingsView = 'profile' | 'preferences';
 
 interface NavContextType {
   activeTab: AppTab;
@@ -21,6 +26,10 @@ interface NavContextType {
   clearIntent: () => void;
   openQuickCreate: boolean;
   setOpenQuickCreate: (open: boolean) => void;
+  period: DashboardPeriod;
+  setPeriod: (period: DashboardPeriod) => void;
+  settingsView: SettingsView;
+  setSettingsView: (view: SettingsView) => void;
 }
 
 const NavContext = createContext<NavContextType | undefined>(undefined);
@@ -29,6 +38,8 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeTab, setActiveTab] = useState<AppTab>('analytics');
   const [intent, setIntent] = useState<NavIntent>(null);
   const [openQuickCreate, setOpenQuickCreate] = useState(false);
+  const [period, setPeriod] = useState<DashboardPeriod>('month');
+  const [settingsView, setSettingsView] = useState<SettingsView>('preferences');
 
   const goTo = useCallback((tab: AppTab, next?: Exclude<NavIntent, null>) => {
     setActiveTab(tab);
@@ -48,6 +59,10 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearIntent,
         openQuickCreate,
         setOpenQuickCreate,
+        period,
+        setPeriod,
+        settingsView,
+        setSettingsView,
       }}
     >
       {children}

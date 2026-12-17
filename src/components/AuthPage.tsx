@@ -192,41 +192,30 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex bg-slate-950 text-slate-800 font-sans selection:bg-blue-600/20">
-      {/* Left brand panel */}
-      <div className="hidden lg:flex lg:w-[46%] relative flex-col justify-between p-12 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950" />
-        <div className="absolute inset-0">
-          <div className="absolute top-16 left-8 w-80 h-80 rounded-full bg-sky-400/25 blur-3xl" />
-          <div className="absolute bottom-10 right-0 w-[28rem] h-[28rem] rounded-full bg-violet-500/20 blur-3xl" />
-          <div className="absolute top-1/2 left-1/3 w-40 h-40 rounded-full bg-emerald-400/10 blur-2xl" />
-        </div>
-
+    <div className="min-h-screen w-full flex bg-[#f4f7f8] text-[#172b3d] font-sans selection:bg-[#d8f3e9]">
+      <div className="hidden lg:flex lg:w-[46%] relative flex-col justify-between p-12 overflow-hidden bg-[#10243a]">
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-16">
-            <div className="w-11 h-11 bg-white rounded-2xl flex items-center justify-center font-black text-blue-600 text-lg shadow-xl shadow-black/20">
-              I
+            <div className="w-11 h-11 bg-[#16a477] rounded-[11px] flex items-center justify-center font-black text-white text-lg">
+              Z
             </div>
             <div>
               <span className="text-xl font-extrabold text-white tracking-tight block leading-none">
                 ZimInvoice
               </span>
-              <span className="text-[10px] text-blue-100/70 font-semibold uppercase tracking-wider">
-                Modern billing OS
+              <span className="text-[10px] text-[#9fb2c1] font-medium tracking-[1.4px]">
+                BUSINESS MADE SIMPLE
               </span>
             </div>
           </div>
 
-          <h1 className="text-4xl xl:text-5xl font-black text-white leading-[1.1] mb-5 tracking-tight">
+          <h1 className="text-4xl xl:text-5xl font-black text-white leading-[1.1] mb-5 tracking-[-0.04em]">
             Quotes to cash,
             <br />
-            <span className="bg-gradient-to-r from-sky-200 to-white bg-clip-text text-transparent">
-              beautifully simple.
-            </span>
+            kept simple.
           </h1>
-          <p className="text-blue-100/90 text-base leading-relaxed max-w-md">
-            Professional quotations, invoices, inventory, and cash insights — designed for
-            teams that move fast.
+          <p className="text-[#c6d4de] text-base leading-relaxed max-w-md">
+            Invoices, customers, expenses, and everyday numbers for a business in Zimbabwe.
           </p>
         </div>
 
@@ -253,14 +242,14 @@ export const AuthPage: React.FC = () => {
           ].map(({ icon: Icon, title, desc }) => (
             <div
               key={title}
-              className="flex items-start gap-3 bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl p-4"
+              className="flex items-start gap-3 bg-[#1a354c] border border-[#2c4b62] rounded-xl p-4"
             >
-              <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                <Icon className="w-4 h-4 text-white" />
+              <div className="w-9 h-9 rounded-lg bg-[#203d55] flex items-center justify-center shrink-0">
+                <Icon className="w-4 h-4 text-[#70dfba]" />
               </div>
               <div>
                 <p className="text-sm font-bold text-white">{title}</p>
-                <p className="text-xs text-blue-100/80 mt-0.5">{desc}</p>
+                <p className="text-xs text-[#adc0ce] mt-0.5">{desc}</p>
               </div>
             </div>
           ))}
@@ -268,15 +257,14 @@ export const AuthPage: React.FC = () => {
       </div>
 
       {/* Right form panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 gradient-mesh">
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-[#f4f7f8]">
         <div className="w-full max-w-md animate-slide-up">
-          {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2.5 mb-8">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center font-black text-white shadow-lg shadow-blue-500/25">
-              I
+            <div className="w-10 h-10 bg-[#16a477] rounded-[11px] flex items-center justify-center font-black text-white">
+              Z
             </div>
-            <span className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Invoicestack
+            <span className="text-xl font-extrabold text-[#10243a] tracking-tight">
+              ZimInvoice
             </span>
           </div>
 

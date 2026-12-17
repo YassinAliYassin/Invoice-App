@@ -97,11 +97,11 @@ export const PayrollModule: React.FC = () => {
   return (
     <div className="flex flex-col gap-6 pb-8">
       <div>
-        <h2 className="font-display text-4xl text-[#1c1915]">Payroll</h2>
-        <p className="mt-1 max-w-2xl text-sm text-[#564f46]">{NOTICE}</p>
+        <h2 className="text-2xl font-bold tracking-tight text-[#10243a]">Payroll</h2>
+        <p className="mt-1 max-w-2xl text-sm text-[#718096]">{NOTICE}</p>
       </div>
 
-      <label className="text-xs font-semibold text-[#564f46] max-w-xs">
+      <label className="text-xs font-semibold text-[#718096] max-w-xs">
         ZiG per 1 USD
         <input
           type="number"
@@ -109,20 +109,20 @@ export const PayrollModule: React.FC = () => {
           step="0.001"
           value={zigPerUsd}
           onChange={(event) => setZigPerUsd(event.target.value)}
-          className="mt-1 block w-full rounded-md border border-[#e0d6c4] bg-[#fffdf8] px-3 py-2 text-sm"
+          className="mt-1 block w-full rounded-md border border-[#e7edf1] bg-[#ffffff] px-3 py-2 text-sm"
         />
       </label>
 
-      <form onSubmit={addEmployee} className="grid gap-3 rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-4 sm:grid-cols-5">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-        <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Role" className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-        <input value={salary} onChange={(e) => setSalary(e.target.value)} placeholder="Monthly salary" type="number" min={0} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-        <select value={currency} onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZWG')} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm">
+      <form onSubmit={addEmployee} className="grid gap-3 rounded-lg border border-[#e7edf1] bg-[#ffffff] p-4 sm:grid-cols-5">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className="rounded-md border border-[#e7edf1] bg-[#f4f7f8] px-3 py-2 text-sm" />
+        <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Role" className="rounded-md border border-[#e7edf1] bg-[#f4f7f8] px-3 py-2 text-sm" />
+        <input value={salary} onChange={(e) => setSalary(e.target.value)} placeholder="Monthly salary" type="number" min={0} className="rounded-md border border-[#e7edf1] bg-[#f4f7f8] px-3 py-2 text-sm" />
+        <select value={currency} onChange={(e) => setCurrency(e.target.value as 'USD' | 'ZWG')} className="rounded-md border border-[#e7edf1] bg-[#f4f7f8] px-3 py-2 text-sm">
           <option value="USD">USD</option>
           <option value="ZWG">ZiG (ZWG)</option>
         </select>
         <button type="submit" className="btn-primary">Add employee</button>
-        {error && <p className="sm:col-span-5 text-xs text-[#8c382e]">{error}</p>}
+        {error && <p className="sm:col-span-5 text-xs text-[#d95b5b]">{error}</p>}
       </form>
 
       <div className="flex items-center justify-between gap-3">
@@ -132,7 +132,7 @@ export const PayrollModule: React.FC = () => {
       </div>
 
       {employees.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-[#e0d6c4] bg-[#fffdf8] px-5 py-12 text-center text-sm text-[#564f46]">
+        <p className="rounded-lg border border-dashed border-[#e7edf1] bg-[#ffffff] px-5 py-12 text-center text-sm text-[#718096]">
           No staff yet. Add someone to see a payslip estimate.
         </p>
       ) : (
@@ -145,11 +145,11 @@ export const PayrollModule: React.FC = () => {
             });
             const money = (amount: number) => formatMoney(amount, row.currency);
             return (
-              <article key={employee.id} className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-4">
+              <article key={employee.id} className="rounded-lg border border-[#e7edf1] bg-[#ffffff] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-semibold">{employee.name}</h3>
-                    <p className="text-sm text-[#564f46]">{employee.role || 'Staff'} · {employee.currency === 'ZWG' ? 'ZiG' : 'USD'}</p>
+                    <p className="text-sm text-[#718096]">{employee.role || 'Staff'} · {employee.currency === 'ZWG' ? 'ZiG' : 'USD'}</p>
                   </div>
                   <button
                     type="button"
@@ -182,8 +182,8 @@ export const PayrollModule: React.FC = () => {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-[#f3efe6] p-2">
-      <dt className="text-[11px] uppercase text-[#564f46]">{label}</dt>
+    <div className="rounded-md bg-[#f4f7f8] p-2">
+      <dt className="text-[11px] uppercase text-[#718096]">{label}</dt>
       <dd className="font-semibold">{value}</dd>
     </div>
   );

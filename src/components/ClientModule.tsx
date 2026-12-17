@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
+import { useNav } from '../context/NavContext';
 import { Client } from '../types';
 import { validateClientFields } from '../utils/billing';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -35,6 +36,7 @@ const emptyForm = {
 
 export const ClientModule: React.FC = () => {
   const { clients, saveClient, removeClient, settings } = useBusiness();
+  const { intent, clearIntent } = useNav();
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
   useUnsavedDraft('client-editor', showForm);
@@ -56,6 +58,13 @@ export const ClientModule: React.FC = () => {
     setErrorLocal('');
     setShowForm(true);
   };
+
+  useEffect(() => {
+    if (intent !== 'new-client') return;
+    openCreate();
+    clearIntent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intent, clearIntent]);
 
   const openEdit = (client: Client) => {
     setEditingId(client.id);

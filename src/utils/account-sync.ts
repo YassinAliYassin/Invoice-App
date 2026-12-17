@@ -1,6 +1,6 @@
 import { getLocalSession } from './localAuth';
 
-const FIELDS = ['clients', 'inventory', 'invoices', 'quotations', 'payments', 'settings', 'payroll'] as const;
+const FIELDS = ['clients', 'inventory', 'invoices', 'quotations', 'payments', 'settings', 'payroll', 'expenses'] as const;
 
 export type BooksSnapshot = Partial<Record<(typeof FIELDS)[number], unknown>>;
 

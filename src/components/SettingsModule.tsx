@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
+import { useNav } from '../context/NavContext';
 import { CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
 import { RatePanel } from './ui/RatePanel';
@@ -15,6 +16,7 @@ import {
 } from '../utils/billing';
 
 const BRAND_PRESETS = [
+  { name: 'ZimInvoice Green', hex: '#16a477' },
   { name: 'Classic Blue', hex: '#2563eb' },
   { name: 'Emerald Green', hex: '#059669' },
   { name: 'African Amber', hex: '#d97706' },
@@ -26,6 +28,7 @@ const BRAND_PRESETS = [
 
 export const SettingsModule: React.FC = () => {
   const { settings, saveSettings, user } = useBusiness();
+  const { settingsView } = useNav();
   const [successMsg, setSuccessMsg] = useState('');
   const [errorLocal, setErrorLocal] = useState('');
   const [settingsTouched, setSettingsTouched] = useState(false);
@@ -45,7 +48,7 @@ export const SettingsModule: React.FC = () => {
   const [paymentInstructions, setPaymentInstructions] = useState(settings.paymentInstructions || '');
   const [paymentLinkTemplate, setPaymentLinkTemplate] = useState(settings.paymentLinkTemplate || '');
   const [logoUrl, setLogoUrl] = useState<string>(settings.logoUrl || '');
-  const [brandColor, setBrandColor] = useState<string>(settings.brandColor || '#2563eb');
+  const [brandColor, setBrandColor] = useState<string>(settings.brandColor || '#16a477');
   const [overdueAlertTemplate, setOverdueAlertTemplate] = useState(
     settings.overdueAlertTemplate || DEFAULT_REMINDER_TEMPLATE
   );
@@ -73,7 +76,7 @@ export const SettingsModule: React.FC = () => {
     setPaymentInstructions(settings.paymentInstructions || '');
     setPaymentLinkTemplate(settings.paymentLinkTemplate || '');
     setLogoUrl(settings.logoUrl || '');
-    setBrandColor(settings.brandColor || '#2563eb');
+    setBrandColor(settings.brandColor || '#16a477');
     setOverdueAlertTemplate(settings.overdueAlertTemplate || DEFAULT_REMINDER_TEMPLATE);
     setEmailjsServiceId(settings.emailjsServiceId || '');
     setEmailjsTemplateId(settings.emailjsTemplateId || '');
@@ -173,8 +176,14 @@ export const SettingsModule: React.FC = () => {
       <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4 mb-6">
         <Building2 className="w-5 h-5 text-blue-600" />
         <div>
-          <h2 className="text-sm font-bold text-slate-800 uppercase tracking-widest font-mono">Company Profile & Default Presets</h2>
-          <p className="text-xs text-slate-400 mt-1">Configure corporate branding parameters, tax IDs, default currency triggers and printout terms details.</p>
+          <h2 className="text-sm font-bold text-slate-800 uppercase tracking-widest font-mono">
+            {settingsView === 'profile' ? 'Business profile' : 'Settings'}
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            {settingsView === 'profile'
+              ? 'Name, address, logo, and the colour printed on invoices.'
+              : 'Currency, numbering, payments, reminders, email, and AI drafting.'}
+          </p>
         </div>
       </div>
 
@@ -201,7 +210,8 @@ export const SettingsModule: React.FC = () => {
         }}
         className="flex flex-col gap-6 font-sans"
       >
-        
+        {settingsView === 'profile' && (
+        <>
         {/* Core details row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1">
@@ -348,7 +358,11 @@ export const SettingsModule: React.FC = () => {
             </div>
           </div>
         </div>
+        </>
+        )}
 
+        {settingsView === 'preferences' && (
+        <>
         {/* Global default multipliers presets */}
         <div className="border-t border-slate-100 pt-5 flex flex-col gap-4">
           <span className="text-xs font-bold text-slate-800 uppercase tracking-widest font-mono flex items-center gap-1.5">
@@ -632,6 +646,8 @@ export const SettingsModule: React.FC = () => {
             </div>
           </div>
         </div>
+        </>
+        )}
 
         <div className="border-t border-slate-100 pt-4 flex justify-end font-sans">
           <button

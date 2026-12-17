@@ -6,6 +6,7 @@ import {
   FileCheck,
   Users2,
   PackageCheck,
+  ArrowDownRight,
   Zap,
 } from 'lucide-react';
 
@@ -29,6 +30,7 @@ const actions = [
     id: 'clients' as const,
     title: 'New client',
     desc: 'Save who you bill',
+    intent: 'new-client' as const,
     icon: Users2,
     color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
   },
@@ -38,6 +40,14 @@ const actions = [
     desc: 'Save a price you use often',
     icon: PackageCheck,
     color: 'bg-amber-50 text-amber-600 border-amber-100',
+  },
+  {
+    id: 'expenses' as const,
+    title: 'Record expense',
+    desc: 'Track a business cost',
+    intent: 'new-expense' as const,
+    icon: ArrowDownRight,
+    color: 'bg-emerald-50 text-emerald-700 border-emerald-100',
   },
 ];
 
