@@ -183,7 +183,7 @@ const defaultSettings = (uid: string): BusinessSettings => ({
   defaultCurrency: 'USD',
   defaultTaxRate: 15,
   logoUrl: '',
-  brandColor: '#2563eb',
+  brandColor: '#16a477',
   invoicePrefix: 'INV-',
   nextInvoiceNumber: 1,
   quotationPrefix: 'QT-',

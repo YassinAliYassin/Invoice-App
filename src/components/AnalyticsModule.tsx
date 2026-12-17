@@ -1,25 +1,45 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { useNav } from '../context/NavContext';
+import { useNav, type DashboardPeriod } from '../context/NavContext';
+import { useExpenses } from './useExpenses';
 import { StatCard } from './ui/StatCard';
-import { PageHeader } from './ui/PageHeader';
+import { formatMoney } from '../utils/currencies';
 import {
-  BarChart3,
+  areaPath,
+  comparisonPhrase,
+  dashboardTotals,
+  displayStatus,
+  incomeSeries,
+  localIso,
+  periodPhrase,
+  recentInvoices,
+  seriesHasValue,
+  smoothLine,
+  type ChartPoint,
+} from '../utils/dashboard';
+import { generateFinancialAdvice } from '../utils/email-service';
+import {
   AlertTriangle,
-  RefreshCw,
+  ArrowDownRight,
+  BarChart3,
   CheckCircle2,
   Circle,
-  Users2,
-  FileSpreadsheet,
-  FileCheck,
-  Wallet,
   Clock3,
-  TrendingUp,
+  FileText,
   Plus,
-  ArrowRight,
   Receipt,
+  RefreshCw,
+  TrendingUp,
+  Users,
+  Wallet,
 } from 'lucide-react';
-import { generateFinancialAdvice } from '../utils/email-service';
+
+const PERIODS: { id: DashboardPeriod; label: string }[] = [
+  { id: 'month', label: 'This month' },
+  { id: 'quarter', label: 'This quarter' },
+  { id: 'year', label: 'This year' },
+  { id: 'all', label: 'All time' },
+];
 
 export const AnalyticsModule: React.FC = () => {
   const {
@@ -31,8 +51,10 @@ export const AnalyticsModule: React.FC = () => {
     settings,
     saveSettings,
     user,
+    convertCurrency,
   } = useBusiness();
-  const { goTo } = useNav();
+  const { goTo, period, setPeriod, setSettingsView } = useNav();
+  const expenses = useExpenses(user?.uid || 'local-user');
   const [adviceSummary, setAdviceSummary] = useState('');
   const [adviceBullets, setAdviceBullets] = useState<string[]>([]);
   const [loadingAdvice, setLoadingAdvice] = useState(false);
@@ -45,129 +67,38 @@ export const AnalyticsModule: React.FC = () => {
     }
   });
 
-  const totalRevenue = invoices.reduce((sum, i) => sum + i.total, 0);
-  const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
-  const totalOutstanding = Math.max(0, totalRevenue - totalPaid);
-  const lowStockItems = inventory.filter(
-    (i) => (i.type || 'product') !== 'service' && i.quantity <= i.minStockLevel
+  const now = useMemo(() => new Date(), []);
+  const currency = settings.defaultCurrency || 'USD';
+  const today = localIso(now);
+
+  const totals = useMemo(
+    () =>
+      dashboardTotals(
+        invoices,
+        payments,
+        expenses,
+        period,
+        now,
+        currency,
+        convertCurrency
+      ),
+    [invoices, payments, expenses, period, now, currency, convertCurrency]
   );
-  const quotePipeline = quotations.reduce((s, q) => s + q.total, 0);
-  const collectionRate = totalRevenue > 0 ? (totalPaid / totalRevenue) * 100 : 0;
 
-  const formatAmount = (num: number) =>
-    new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: settings.defaultCurrency || 'USD',
-      maximumFractionDigits: 0,
-    }).format(num);
+  const series = useMemo(
+    () => incomeSeries(invoices, period, now, currency, convertCurrency),
+    [invoices, period, now, currency, convertCurrency]
+  );
 
-  const paidCount = invoices.filter((i) => i.status === 'paid').length;
-  const overdueCount = invoices.filter((i) => {
-    if (i.status === 'paid') return false;
-    return (
-      i.status === 'overdue' ||
-      (i.status === 'sent' &&
-        i.dueDate < new Date().toISOString().split('T')[0])
-    );
-  }).length;
-  const draftCount = invoices.filter((i) => i.status === 'draft').length;
+  const latest = useMemo(
+    () => recentInvoices(invoices, period, now, 6),
+    [invoices, period, now]
+  );
 
-  // Last 6 months cash bars from invoice issue dates
-  const monthBars = useMemo(() => {
-    const now = new Date();
-    const months: { key: string; label: string; invoiced: number; paid: number }[] =
-      [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      months.push({
-        key,
-        label: d.toLocaleString(undefined, { month: 'short' }),
-        invoiced: 0,
-        paid: 0,
-      });
-    }
-    invoices.forEach((inv) => {
-      const d = new Date(inv.issueDate);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      const m = months.find((x) => x.key === key);
-      if (m) m.invoiced += inv.total;
-    });
-    payments.forEach((pay) => {
-      const d = new Date(pay.paymentDate);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      const m = months.find((x) => x.key === key);
-      if (m) m.paid += pay.amount;
-    });
-    const max = Math.max(1, ...months.map((m) => Math.max(m.invoiced, m.paid)));
-    return months.map((m) => ({
-      ...m,
-      invH: Math.max(4, (m.invoiced / max) * 100),
-      paidH: Math.max(4, (m.paid / max) * 100),
-    }));
-  }, [invoices, payments]);
-
-  const recentActivity = useMemo(() => {
-    const items: {
-      id: string;
-      type: string;
-      title: string;
-      meta: string;
-      amount?: number;
-      tone: string;
-    }[] = [];
-    invoices.slice(0, 8).forEach((i) =>
-      items.push({
-        id: i.id,
-        type: 'invoice',
-        title: i.invoiceNumber,
-        meta: `${i.clientName} · ${i.status}`,
-        amount: i.total,
-        tone:
-          i.status === 'paid'
-            ? 'bg-emerald-50 text-emerald-600'
-            : i.status === 'overdue'
-              ? 'bg-red-50 text-red-600'
-              : 'bg-blue-50 text-blue-600',
-      })
-    );
-    quotations.slice(0, 6).forEach((q) =>
-      items.push({
-        id: q.id,
-        type: 'quote',
-        title: q.quotationNumber,
-        meta: `${q.clientName} · ${q.status}`,
-        amount: q.total,
-        tone: 'bg-indigo-50 text-indigo-600',
-      })
-    );
-    payments.slice(0, 6).forEach((p) =>
-      items.push({
-        id: p.id,
-        type: 'payment',
-        title: `Payment ${p.paymentMethod}`,
-        meta: `${p.clientName || 'Client'} · ${p.paymentDate}`,
-        amount: p.amount,
-        tone: 'bg-emerald-50 text-emerald-600',
-      })
-    );
-    return items.slice(0, 8);
-  }, [invoices, quotations, payments]);
-
-  const topClients = useMemo(() => {
-    const map: Record<string, { name: string; total: number; count: number }> =
-      {};
-    invoices.forEach((inv) => {
-      if (!map[inv.clientId]) {
-        map[inv.clientId] = { name: inv.clientName, total: 0, count: 0 };
-      }
-      map[inv.clientId].total += inv.total;
-      map[inv.clientId].count += 1;
-    });
-    return Object.values(map)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 5);
-  }, [invoices]);
+  const money = (amount: number) => formatMoney(amount, currency);
+  const lowStockItems = inventory.filter(
+    (item) => (item.type || 'product') !== 'service' && item.quantity <= item.minStockLevel
+  );
 
   const handleGetAdvice = async () => {
     setLoadingAdvice(true);
@@ -181,16 +112,16 @@ export const AnalyticsModule: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             stats: {
-              totalRevenue,
-              totalPaid,
-              totalOutstanding,
+              totalRevenue: totals.income,
+              totalPaid: totals.income - totals.outstanding,
+              totalOutstanding: totals.outstanding,
             },
             invoicesCount: invoices.length,
             clientsCount: clients.length,
-            lowStockItems: lowStockItems.map((i) => ({
-              name: i.name,
-              quantity: i.quantity,
-              minStockLevel: i.minStockLevel,
+            lowStockItems: lowStockItems.map((item) => ({
+              name: item.name,
+              quantity: item.quantity,
+              minStockLevel: item.minStockLevel,
             })),
           }),
         });
@@ -204,9 +135,9 @@ export const AnalyticsModule: React.FC = () => {
         /* offline */
       }
       const local = generateFinancialAdvice({
-        totalRevenue,
-        totalPaid,
-        totalOutstanding,
+        totalRevenue: totals.income,
+        totalPaid: Math.max(0, totals.income - totals.outstanding),
+        totalOutstanding: totals.outstanding,
         invoicesCount: invoices.length,
         clientsCount: clients.length,
         lowStockCount: lowStockItems.length,
@@ -220,10 +151,9 @@ export const AnalyticsModule: React.FC = () => {
     }
   };
 
-  // Auto-run insights once when data exists
   useEffect(() => {
     if (invoices.length > 0 && !adviceSummary && !loadingAdvice) {
-      handleGetAdvice();
+      void handleGetAdvice();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoices.length]);
@@ -233,68 +163,57 @@ export const AnalyticsModule: React.FC = () => {
     Boolean(settings.businessEmail);
   const needsBusinessDetails = !settings.businessAddress?.trim();
   const setupSteps = [
-    {
-      id: 'profile',
-      label: 'Company profile',
-      done: profileReady,
-      tab: 'settings' as const,
-    },
-    {
-      id: 'clients',
-      label: 'Add a client',
-      done: clients.length > 0,
-      tab: 'clients' as const,
-    },
-    {
-      id: 'catalog',
-      label: 'Add inventory',
-      done: inventory.length > 0,
-      tab: 'inventory' as const,
-    },
-    {
-      id: 'quote',
-      label: 'Create a quotation',
-      done: quotations.length > 0,
-      tab: 'quotations' as const,
-    },
-    {
-      id: 'invoice',
-      label: 'Issue an invoice',
-      done: invoices.length > 0,
-      tab: 'invoices' as const,
-    },
+    { id: 'profile', label: 'Company profile', done: profileReady, tab: 'settings' as const },
+    { id: 'clients', label: 'Add a customer', done: clients.length > 0, tab: 'clients' as const },
+    { id: 'catalog', label: 'Add catalogue items', done: inventory.length > 0, tab: 'inventory' as const },
+    { id: 'quote', label: 'Create a quotation', done: quotations.length > 0, tab: 'quotations' as const },
+    { id: 'invoice', label: 'Issue an invoice', done: invoices.length > 0, tab: 'invoices' as const },
   ];
-  const setupDone = setupSteps.filter((s) => s.done).length;
+  const setupDone = setupSteps.filter((step) => step.done).length;
   const showOnboarding = !dismissOnboarding && setupDone < setupSteps.length;
-
+  const compare = comparisonPhrase(period);
+  const phrase = periodPhrase(period);
   const firstName =
     user?.displayName?.split(' ')[0] ||
-    settings.businessName?.split(' ')[0] ||
-    'there';
+    (settings.businessName && settings.businessName !== 'My Business'
+      ? settings.businessName.split(' ')[0]
+      : '');
 
   return (
-    <div className="flex flex-col gap-6 pb-8">
-      <PageHeader
-        badge="Command center"
-        title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}, ${firstName}`}
-        subtitle={
-          settings.businessName && settings.businessName !== 'My Business'
-            ? `${settings.businessName} · real-time cash, quotes & collections`
-            : 'Your modern billing workspace — invoices, quotations, and insights in one place.'
-        }
-        actions={
-          <>
-            <button type="button" className="btn-primary min-h-11" onClick={() => goTo('invoices', 'new-invoice')}>
-              <Plus className="w-4 h-4" />
-              New invoice
-            </button>
-          </>
-        }
-      />
+    <div className="flex flex-col gap-4 pb-4">
+      <section className="flex justify-between items-center gap-4 mb-1 max-[720px]:items-start">
+        <div>
+          <h2 className="text-[17px] m-0 text-[#10243a] font-bold">
+            {firstName ? `Good day, ${firstName}` : 'Good day, welcome back'}{' '}
+            <span aria-hidden="true">👋</span>
+          </h2>
+          <p className="mt-[7px] mb-0 text-[#718096] text-[13px] max-[390px]:text-[11px]">
+            Here’s what’s happening with your business.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <select
+            aria-label="Working period"
+            value={period}
+            onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}
+            className="min-[721px]:hidden border border-[#e7edf1] bg-white py-2.5 px-2.5 rounded-[9px] text-[#536577] text-xs cursor-pointer"
+          >
+            {PERIODS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn-primary max-[720px]:px-3" onClick={() => goTo('invoices', 'new-invoice')}>
+            <Plus className="w-3.5 h-3.5" />
+            Create invoice
+          </button>
+        </div>
+      </section>
 
       {needsBusinessDetails && (
         <form
-          className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-5 grid gap-3 sm:grid-cols-2"
+          className="rounded-[14px] border border-[#e7edf1] bg-white p-5 grid gap-3 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -315,31 +234,31 @@ export const AnalyticsModule: React.FC = () => {
           }}
         >
           <div className="sm:col-span-2">
-            <h3 className="font-display text-2xl">Set up your business</h3>
-            <p className="mt-1 text-sm text-[#564f46]">
+            <h3 className="text-base font-bold text-[#10243a] m-0">Set up your business</h3>
+            <p className="mt-1 text-sm text-[#718096]">
               These details print on every invoice and PDF. Nothing is loaded for you.
             </p>
           </div>
-          <input name="businessName" required placeholder="Business name" defaultValue={settings.businessName === 'My Business' ? '' : settings.businessName} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-          <input name="businessEmail" type="email" required placeholder="Email" defaultValue={settings.businessEmail} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-          <input name="businessPhone" placeholder="Phone" defaultValue={settings.businessPhone} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-          <input name="taxId" placeholder="VAT number" defaultValue={settings.taxId} className="rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
-          <textarea name="businessAddress" placeholder="Address" defaultValue={settings.businessAddress} rows={2} className="sm:col-span-2 rounded-md border border-[#e0d6c4] bg-[#f3efe6] px-3 py-2 text-sm" />
+          <input name="businessName" required placeholder="Business name" defaultValue={settings.businessName === 'My Business' ? '' : settings.businessName} className="input-modern" />
+          <input name="businessEmail" type="email" required placeholder="Email" defaultValue={settings.businessEmail} className="input-modern" />
+          <input name="businessPhone" placeholder="Phone" defaultValue={settings.businessPhone} className="input-modern" />
+          <input name="taxId" placeholder="VAT number" defaultValue={settings.taxId} className="input-modern" />
+          <textarea name="businessAddress" placeholder="Address" defaultValue={settings.businessAddress} rows={2} className="sm:col-span-2 input-modern" />
           <button type="submit" className="btn-primary sm:col-span-2 w-fit">Save business details</button>
         </form>
       )}
 
       {showOnboarding && (
-        <div className="rounded-lg border border-[#e0d6c4] bg-[#fffdf8] p-5">
+        <div className="rounded-[14px] border border-[#e7edf1] bg-white p-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
             <div>
-              <h3 className="font-display text-2xl text-[#1c1915]">Getting started</h3>
-              <p className="text-sm text-[#564f46] mt-1 max-w-md">
+              <h3 className="text-base font-bold text-[#10243a] m-0">Getting started</h3>
+              <p className="text-sm text-[#718096] mt-1 max-w-md">
                 Add your address, a customer, then your first quote or invoice.
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-[#564f46]">
+              <span className="text-xs font-semibold text-[#718096]">
                 {setupDone} of {setupSteps.length}
               </span>
               <button
@@ -348,15 +267,15 @@ export const AnalyticsModule: React.FC = () => {
                   setDismissOnboarding(true);
                   localStorage.setItem('invoicestack_onboarding_done', '1');
                 }}
-                className="min-h-11 text-xs text-[#564f46] underline cursor-pointer"
+                className="min-h-11 text-xs text-[#718096] underline cursor-pointer"
               >
                 Dismiss
               </button>
             </div>
           </div>
-          <div className="w-full bg-[#e7e0d0] h-1.5 rounded-full overflow-hidden mb-4">
+          <div className="w-full bg-[#e7edf1] h-1.5 rounded-full overflow-hidden mb-4">
             <div
-              className="h-full bg-[#1b5e3b] rounded-full transition-all duration-500"
+              className="h-full bg-[#16a477] rounded-full transition-all duration-500"
               style={{ width: `${(setupDone / setupSteps.length) * 100}%` }}
             />
           </div>
@@ -365,412 +284,326 @@ export const AnalyticsModule: React.FC = () => {
               <button
                 key={step.id}
                 type="button"
-                onClick={() => goTo(step.tab)}
-                className={`min-h-11 flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs cursor-pointer ${
-                  step.done
-                    ? 'bg-[#f3efe6] text-[#564f46]'
-                    : 'bg-[#f3efe6] border border-[#e0d6c4] text-[#1c1915] hover:border-[#1b5e3b]'
-                }`}
+                onClick={() => {
+                  if (step.tab === 'settings') setSettingsView('profile');
+                  goTo(step.tab);
+                }}
+                className="min-h-11 flex items-center gap-2 rounded-[9px] px-3 py-2 text-left text-xs cursor-pointer bg-[#f4f7f8] border border-[#e7edf1] text-[#172b3d] hover:border-[#16a477]"
               >
                 {step.done ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#1b5e3b] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#16a477] shrink-0" />
                 ) : (
-                  <Circle className="w-4 h-4 text-[#564f46] shrink-0" />
+                  <Circle className="w-4 h-4 text-[#718096] shrink-0" />
                 )}
-                <span className={step.done ? 'line-through' : 'font-semibold'}>{step.label}</span>
+                <span className={step.done ? 'line-through text-[#718096]' : 'font-semibold'}>{step.label}</span>
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* KPI grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section className="grid grid-cols-4 max-[1050px]:grid-cols-2 max-[390px]:grid-cols-2 gap-3.5 max-[720px]:gap-[9px]">
         <StatCard
-          label="Gross invoiced"
-          value={formatAmount(totalRevenue)}
-          hint={`${invoices.length} invoices`}
-          icon={Receipt}
-          tone="brand"
-          onClick={() => goTo('invoices')}
-        />
-        <StatCard
-          label="Cash collected"
-          value={formatAmount(totalPaid)}
-          hint={`${collectionRate.toFixed(0)}% collection`}
-          icon={Wallet}
-          tone="success"
-          onClick={() => goTo('invoices')}
+          label="Total income"
+          value={money(totals.income)}
+          icon={TrendingUp}
+          hint={
+            compare ? (
+              <>
+                {totals.incomeChange == null ? (
+                  <span>No earlier period to compare</span>
+                ) : (
+                  <span className={`font-bold ${totals.incomeChange >= 0 ? 'text-[#0e805d]' : 'text-[#d95b5b]'}`}>
+                    {totals.incomeChange >= 0 ? '↑' : '↓'} {Math.abs(totals.incomeChange).toFixed(1)}%
+                  </span>
+                )}{' '}
+                {compare}
+              </>
+            ) : (
+              <span>Invoices issued across all time</span>
+            )
+          }
         />
         <StatCard
           label="Outstanding"
-          value={formatAmount(totalOutstanding)}
-          hint={
-            overdueCount
-              ? `${overdueCount} overdue`
-              : totalOutstanding > 0
-                ? 'Still to collect'
-                : 'All clear'
-          }
+          value={money(totals.outstanding)}
           icon={Clock3}
-          tone={totalOutstanding > 0 ? 'danger' : 'default'}
           onClick={() => goTo('invoices')}
+          hint={
+            totals.outstandingCount === 0
+              ? 'No unpaid invoices'
+              : <>Across <b>{totals.outstandingCount} {totals.outstandingCount === 1 ? 'invoice' : 'invoices'}</b></>
+          }
         />
         <StatCard
-          label="Quote pipeline"
-          value={formatAmount(quotePipeline)}
-          hint={`${quotations.length} quotations`}
-          icon={FileCheck}
-          tone="warning"
-          onClick={() => goTo('quotations')}
+          label="Total expenses"
+          value={money(totals.expenses)}
+          icon={ArrowDownRight}
+          onClick={() => goTo('expenses')}
+          hint={totals.expenses === 0 ? `No costs recorded ${phrase}` : `Recorded ${phrase}`}
         />
-      </div>
+        <StatCard
+          label="Net cash position"
+          value={money(totals.net)}
+          icon={Wallet}
+          hint="Income less recorded expenses"
+        />
+      </section>
 
-      {/* Status pills + quick links */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { label: 'Draft inv.', value: draftCount, tab: 'invoices' as const },
-          { label: 'Paid', value: paidCount, tab: 'invoices' as const },
-          { label: 'Overdue', value: overdueCount, tab: 'invoices' as const },
-          { label: 'Quotes', value: quotations.length, tab: 'quotations' as const },
-          { label: 'Clients', value: clients.length, tab: 'clients' as const },
-          { label: 'SKUs', value: inventory.length, tab: 'inventory' as const },
-          {
-            label: 'Low stock',
-            value: lowStockItems.length,
-            tab: 'inventory' as const,
-          },
-        ].map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() => goTo(s.tab)}
-            className="badge bg-white border border-slate-200 text-slate-600 hover:border-blue-200 hover:text-blue-700 cursor-pointer shadow-sm"
-          >
-            {s.label}: {s.value}
-          </button>
-        ))}
-      </div>
+      {totals.unconverted.length > 0 && (
+        <p className="text-[11px] text-[#9a6a08] m-0">
+          {totals.unconverted.join(', ')} has no rate, so those amounts are left out of the totals. Add a manual rate in Settings.
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        {/* Cashflow chart */}
-        <div className="card-modern p-6 xl:col-span-2 animate-slide-up">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Cash momentum</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Invoiced vs collected · last 6 months
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider">
-              <span className="flex items-center gap-1.5 text-slate-500">
-                <span className="w-2.5 h-2.5 rounded-sm bg-blue-500" /> Invoiced
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-500">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Paid
-              </span>
-            </div>
-          </div>
-          <div className="flex items-end justify-between gap-2 h-44 px-1">
-            {monthBars.map((m) => (
-              <div key={m.key} className="flex-1 flex flex-col items-center gap-2 min-w-0">
-                <div className="w-full flex items-end justify-center gap-1 h-32">
-                  <div
-                    className="w-[38%] max-w-[18px] rounded-t-md bg-gradient-to-t from-blue-600 to-blue-400 shadow-sm shadow-blue-500/20 transition-all"
-                    style={{ height: `${m.invH}%` }}
-                    title={`Invoiced ${formatAmount(m.invoiced)}`}
-                  />
-                  <div
-                    className="w-[38%] max-w-[18px] rounded-t-md bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-sm shadow-emerald-500/20 transition-all"
-                    style={{ height: `${m.paidH}%` }}
-                    title={`Paid ${formatAmount(m.paid)}`}
-                  />
-                </div>
-                <span className="text-[10px] font-semibold text-slate-400">{m.label}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex items-center gap-2">
-            <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden flex">
-              <div
-                className="h-full bg-emerald-500 transition-all"
-                style={{ width: `${Math.min(100, collectionRate)}%` }}
-              />
-            </div>
-            <span className="text-xs font-bold text-emerald-600 tabular-nums">
-              {collectionRate.toFixed(1)}%
-            </span>
-          </div>
-        </div>
-
-        {/* Pipeline */}
-        <div className="card-modern p-6 animate-slide-up">
-          <h3 className="text-sm font-bold text-slate-900 mb-1">Sales pipeline</h3>
-          <p className="text-xs text-slate-400 mb-5">Quote → invoice → cash</p>
-          <div className="space-y-4">
-            {[
-              {
-                label: 'Quotations open',
-                value: quotations.filter((q) => q.status === 'draft' || q.status === 'sent')
-                  .length,
-                amount: quotations
-                  .filter((q) => q.status === 'draft' || q.status === 'sent')
-                  .reduce((s, q) => s + q.total, 0),
-                color: 'bg-indigo-500',
-                tab: 'quotations' as const,
-              },
-              {
-                label: 'Accepted quotes',
-                value: quotations.filter((q) => q.status === 'accepted').length,
-                amount: quotations
-                  .filter((q) => q.status === 'accepted')
-                  .reduce((s, q) => s + q.total, 0),
-                color: 'bg-violet-500',
-                tab: 'quotations' as const,
-              },
-              {
-                label: 'Unpaid invoices',
-                value: invoices.filter((i) => i.status !== 'paid').length,
-                amount: totalOutstanding,
-                color: 'bg-amber-500',
-                tab: 'invoices' as const,
-              },
-              {
-                label: 'Paid invoices',
-                value: paidCount,
-                amount: totalPaid,
-                color: 'bg-emerald-500',
-                tab: 'invoices' as const,
-              },
-            ].map((row) => (
-              <button
-                key={row.label}
-                type="button"
-                onClick={() => goTo(row.tab)}
-                className="w-full text-left group cursor-pointer"
-              >
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-600 group-hover:text-blue-700">
-                    {row.label}
-                  </span>
-                  <span className="font-bold text-slate-800 tabular-nums">
-                    {row.value} · {formatAmount(row.amount)}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={`h-full ${row.color} rounded-full transition-all`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (row.amount / Math.max(totalRevenue || quotePipeline || 1, 1)) * 100 +
-                          (row.value > 0 ? 8 : 0)
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => goTo('quotations')}
-            className="mt-5 w-full btn-secondary !justify-between"
-          >
-            Manage quotations
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Top clients */}
-        <div className="card-modern p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-slate-900">Top clients</h3>
-            <button
-              type="button"
-              onClick={() => goTo('clients')}
-              className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-            >
-              View all
+      <section className="grid grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)] max-[1050px]:grid-cols-1 gap-4">
+        <article className="bg-white border border-[#e7edf1] rounded-[14px] p-5 max-[720px]:p-[15px]">
+          <div className="flex justify-between items-center gap-2.5 mb-[18px]">
+            <h2 className="text-sm m-0 text-[#10243a] font-bold">Income overview</h2>
+            <button type="button" onClick={() => goTo('reports')} className="text-[11px] text-[#0e805d] font-bold cursor-pointer bg-transparent border-0 p-0">
+              View report →
             </button>
           </div>
-          <div className="space-y-1">
-            {topClients.map((c, idx) => (
-              <div
-                key={c.name + idx}
-                className="flex items-center gap-3 py-2.5 px-2 rounded-xl hover:bg-slate-50 transition-colors"
-              >
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-xs font-extrabold text-slate-600">
-                  {idx + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-800 truncate">{c.name}</p>
-                  <p className="text-[11px] text-slate-400">{c.count} invoices</p>
-                </div>
-                <span className="text-sm font-extrabold text-slate-800 tabular-nums">
-                  {formatAmount(c.total)}
-                </span>
-              </div>
-            ))}
-            {topClients.length === 0 && (
-              <div className="py-10 text-center">
-                <Users2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-slate-600">No client revenue yet</p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Create a quotation or invoice to populate this board.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => goTo('clients')}
-                  className="btn-primary mt-4"
-                >
-                  Add client
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+          <IncomeChart series={series} showPrevious={period !== 'all'} currencyLabel={currency} />
+        </article>
 
-        {/* Activity */}
-        <div className="card-modern p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-slate-900">Recent activity</h3>
-            <TrendingUp className="w-4 h-4 text-slate-300" />
+        <article className="bg-white border border-[#e7edf1] rounded-[14px] p-5 max-[720px]:p-[15px]">
+          <div className="flex justify-between items-center mb-[18px]">
+            <h2 className="text-sm m-0 text-[#10243a] font-bold">Quick actions</h2>
           </div>
-          <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
-            {recentActivity.map((a) => (
-              <div
-                key={a.type + a.id}
-                className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
-              >
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${a.tone}`}
-                >
-                  {a.type === 'quote' ? (
-                    <FileCheck className="w-4 h-4" />
-                  ) : a.type === 'payment' ? (
-                    <Wallet className="w-4 h-4" />
-                  ) : (
-                    <FileSpreadsheet className="w-4 h-4" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-800 truncate">{a.title}</p>
-                  <p className="text-[11px] text-slate-400 truncate capitalize">{a.meta}</p>
-                </div>
-                {a.amount !== undefined && (
-                  <span className="text-xs font-bold text-slate-700 tabular-nums">
-                    {formatAmount(a.amount)}
-                  </span>
-                )}
-              </div>
-            ))}
-            {recentActivity.length === 0 && (
-              <p className="text-xs text-center text-slate-400 py-10">
-                Activity will appear as you create quotes, invoices, and payments.
-              </p>
-            )}
+          <div className="grid grid-cols-2 gap-2.5">
+            <QuickAction icon={<Plus className="w-4 h-4" />} title="Create invoice" detail="Bill a customer" onClick={() => goTo('invoices', 'new-invoice')} />
+            <QuickAction icon={<Users className="w-4 h-4" />} title="Add customer" detail="Save client details" onClick={() => goTo('clients', 'new-client')} />
+            <QuickAction icon={<ArrowDownRight className="w-4 h-4" />} title="Record expense" detail="Track business costs" onClick={() => goTo('expenses', 'new-expense')} />
+            <QuickAction icon={<BarChart3 className="w-4 h-4" />} title="View reports" detail="Understand your numbers" onClick={() => goTo('reports')} />
           </div>
-        </div>
-      </div>
+        </article>
+      </section>
 
-      {/* Smart advisor */}
-      <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white p-6 sm:p-7 border border-slate-800 shadow-xl">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-5">
+      <section className="bg-white border border-[#e7edf1] rounded-[14px] p-5 max-[720px]:p-[15px]">
+        <div className="flex justify-between items-center gap-2.5 mb-[18px]">
+          <h2 className="text-sm m-0 text-[#10243a] font-bold">Recent invoices</h2>
+          <button type="button" onClick={() => goTo('invoices')} className="text-[11px] text-[#0e805d] font-bold cursor-pointer bg-transparent border-0 p-0">
+            View all invoices →
+          </button>
+        </div>
+        {latest.length === 0 ? (
+          <p className="text-sm text-[#98a6b0] text-center py-8 m-0">
+            No invoices {period === 'all' ? 'yet' : phrase}. Create one and it will appear here.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse whitespace-nowrap">
+              <thead>
+                <tr>
+                  {['Invoice', 'Customer', 'Issue date', 'Due date', 'Amount', 'Status'].map((heading) => (
+                    <th key={heading} className="text-left text-[10px] uppercase tracking-[0.8px] text-[#93a1ac] font-bold px-[9px] py-3 border-b border-[#e7edf1]">
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {latest.map((invoice) => {
+                  const status = displayStatus(invoice, today);
+                  return (
+                    <tr key={invoice.id}>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] font-bold text-[#10243a]">{invoice.invoiceNumber}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567]">{invoice.clientName}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567] tabular-nums">{formatPrettyDate(invoice.issueDate)}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567] tabular-nums">{formatPrettyDate(invoice.dueDate)}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567] tabular-nums">{formatMoney(invoice.total, invoice.currency)}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5]">
+                        <StatusPill status={status} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-[14px] border border-[#e7edf1] bg-white p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/20 flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-blue-300" />
+            <div className="w-10 h-10 rounded-[11px] bg-[#e9f8f2] text-[#0e805d] flex items-center justify-center">
+              <Receipt className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-base">Smart business advisor</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <h3 className="font-bold text-sm text-[#10243a] m-0">Smart business advisor</h3>
+              <p className="text-xs text-[#718096] mt-0.5 m-0">
                 Rule-based insights on cash, risk, and inventory health.
               </p>
             </div>
           </div>
-          <button
-            onClick={handleGetAdvice}
-            disabled={loadingAdvice}
-            className="btn-primary !bg-blue-500 hover:!bg-blue-400"
-          >
-            {loadingAdvice ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                Analyzing…
-              </>
-            ) : (
-              <>
-                <RefreshCw className="w-3.5 h-3.5" />
-                Refresh insights
-              </>
-            )}
+          <button type="button" onClick={() => void handleGetAdvice()} disabled={loadingAdvice} className="btn-primary">
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingAdvice ? 'animate-spin' : ''}`} />
+            {loadingAdvice ? 'Analyzing…' : 'Refresh insights'}
           </button>
         </div>
-
         {errorLocal && (
-          <div className="bg-red-500/15 border border-red-400/30 text-red-200 rounded-xl p-3 text-xs mb-4">
+          <div className="bg-[#ffeded] border border-[#f3c7c7] text-[#b34545] rounded-[10px] p-3 text-xs mb-4">
             {errorLocal}
           </div>
         )}
-
         {(adviceSummary || adviceBullets.length > 0) && (
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-4">
-            {adviceSummary && (
-              <div>
-                <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider">
-                  Executive summary
-                </span>
-                <p className="text-sm text-slate-200 leading-relaxed mt-1.5">
-                  {adviceSummary}
-                </p>
-              </div>
-            )}
+          <div className="bg-[#f4f7f8] border border-[#e7edf1] rounded-[12px] p-4 space-y-3">
+            {adviceSummary && <p className="text-sm text-[#172b3d] leading-relaxed m-0">{adviceSummary}</p>}
             {adviceBullets.length > 0 && (
-              <div>
-                <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider">
-                  Recommended actions
-                </span>
-                <ul className="mt-2 space-y-2">
-                  {adviceBullets.map((bullet, idx) => (
-                    <li
-                      key={idx}
-                      className="text-sm text-slate-300 leading-relaxed flex gap-2"
-                    >
-                      <span className="text-blue-400 font-bold shrink-0">{idx + 1}.</span>
-                      <span
-                        dangerouslySetInnerHTML={{
-                          __html: bullet.replace(
-                            /\*\*(.*?)\*\*/g,
-                            '<strong class="text-white">$1</strong>'
-                          ),
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="m-0 pl-0 space-y-2 list-none">
+                {adviceBullets.map((bullet, index) => (
+                  <li key={index} className="text-sm text-[#435567] leading-relaxed flex gap-2">
+                    <span className="text-[#0e805d] font-bold shrink-0">{index + 1}.</span>
+                    <span
+                      dangerouslySetInnerHTML={{
+                        __html: bullet.replace(/\*\*(.*?)\*\*/g, '<strong class="text-[#10243a]">$1</strong>'),
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
-
         {!adviceSummary && !adviceBullets.length && !loadingAdvice && (
-          <div className="text-center py-8 text-slate-500 text-xs border border-dashed border-slate-700 rounded-2xl">
-            Click refresh to generate cashflow and risk recommendations.
-          </div>
+          <p className="text-center py-6 text-[#98a6b0] text-xs border border-dashed border-[#e7edf1] rounded-[12px] m-0">
+            Refresh to generate cashflow and risk recommendations.
+          </p>
         )}
-
         {lowStockItems.length > 0 && (
-          <div className="mt-4 flex items-start gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-400/20 rounded-xl p-3">
+          <button
+            type="button"
+            onClick={() => goTo('inventory')}
+            className="mt-4 w-full flex items-start gap-2 text-left text-xs text-[#9a6a08] bg-[#fff5df] border border-[#f2e2b8] rounded-[10px] p-3 cursor-pointer"
+          >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              {lowStockItems.length} inventory item(s) below minimum stock — review in
-              Inventory.
+              {lowStockItems.length} catalogue item{lowStockItems.length === 1 ? '' : 's'} below minimum stock.
             </span>
-          </div>
+          </button>
         )}
-      </div>
+        <p className="mt-4 mb-0 text-[11px] leading-relaxed text-[#98a6b0]">
+          <FileText className="w-3 h-3 inline mr-1" />
+          Quotations, statements, catalogue, and payroll estimates stay in the sidebar. Tax calculations and statutory figures should be checked before you rely on them.
+        </p>
+      </section>
     </div>
   );
 };
+
+function QuickAction({
+  icon,
+  title,
+  detail,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  detail: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="border border-[#e7edf1] rounded-[11px] p-[13px] text-left bg-white text-[#172b3d] cursor-pointer hover:border-[#9bdcc5] hover:bg-[#f8fdfa]"
+    >
+      <span className="text-[#0e805d]">{icon}</span>
+      <b className="block text-xs mt-[9px] mb-1">{title}</b>
+      <span className="text-[10px] text-[#718096]">{detail}</span>
+    </button>
+  );
+}
+
+function StatusPill({ status }: { status: 'paid' | 'pending' | 'overdue' | 'draft' }) {
+  const styles = {
+    paid: 'bg-[#e7f7f0] text-[#13815e]',
+    pending: 'bg-[#fff5df] text-[#9a6a08]',
+    overdue: 'bg-[#ffeded] text-[#b34545]',
+    draft: 'bg-[#eef3f6] text-[#536577]',
+  } as const;
+  const label = status === 'paid' ? 'Paid' : status === 'pending' ? 'Pending' : status === 'overdue' ? 'Overdue' : 'Draft';
+  return <span className={`inline-block px-2 py-[5px] rounded-[20px] text-[9px] font-bold ${styles[status]}`}>{label}</span>;
+}
+
+function IncomeChart({
+  series,
+  showPrevious,
+  currencyLabel,
+}: {
+  series: ChartPoint[];
+  showPrevious: boolean;
+  currencyLabel: string;
+}) {
+  const width = 600;
+  const height = 160;
+  const baseline = height - 12;
+  const hasData = seriesHasValue(series);
+  const labelStep = Math.max(1, Math.ceil(series.length / 7));
+  if (!hasData) {
+    return (
+      <div className="h-[190px] grid place-items-center text-center px-6">
+        <p className="text-xs text-[#98a6b0] m-0">
+          No income in this period yet. Create an invoice and the chart will fill in from your records.
+        </p>
+      </div>
+    );
+  }
+  const previousValues = series.map((point) => point.previous);
+  const previousMax = Math.max(...series.map((point) => point.income), ...previousValues, 0);
+  const shared = (values: number[]) =>
+    values.map((value, index) => ({
+      x: values.length <= 1 ? width / 2 : (index / (values.length - 1)) * width,
+      y: previousMax <= 0 ? baseline : baseline - (value / previousMax) * (baseline - 12),
+    }));
+  const incomePoints = shared(series.map((point) => point.income));
+  const previousPoints = shared(previousValues);
+  const line = smoothLine(incomePoints);
+  const fill = areaPath(incomePoints, width, baseline);
+  const previousLine = smoothLine(previousPoints);
+  return (
+    <div>
+      <div className="h-[190px] relative pt-2.5 pb-6">
+        <svg className="h-[150px] w-full block" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`Income chart in ${currencyLabel}`}>
+          <defs>
+            <linearGradient id="income-area" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#16a477" stopOpacity="0.2" />
+              <stop offset="1" stopColor="#16a477" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <g stroke="#edf1f3" strokeWidth="1">
+            <path d="M0 20H600M0 60H600M0 100H600M0 140H600" />
+          </g>
+          {showPrevious && previousLine && (
+            <path d={previousLine} fill="none" stroke="#cbd7df" strokeWidth="2" strokeLinecap="round" />
+          )}
+          <path d={fill} fill="url(#income-area)" />
+          <path d={line} fill="none" stroke="#16a477" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+        <div className="flex justify-between text-[#9aa8b3] text-[10px] px-1">
+          {series.map((point, index) => {
+            const show = index % labelStep === 0 || index === series.length - 1;
+            if (!show) return null;
+            return <span key={`${point.label}-${index}`}>{point.label}</span>;
+          })}
+        </div>
+      </div>
+      <div className="flex gap-4 text-[10px] text-[#718096] mt-1">
+        <span><i className="inline-block w-[7px] h-[7px] rounded-full mr-[5px] bg-[#16a477]" />Income</span>
+        {showPrevious && (
+          <span><i className="inline-block w-[7px] h-[7px] rounded-full mr-[5px] bg-[#cbd7df]" />Previous period</span>
+        )}
+      </div>
+      <p className="text-[10px] text-[#98a6b0] mt-3 mb-0">Issued invoices, converted into {currencyLabel} where a rate is available.</p>
+    </div>
+  );
+}
+
+function formatPrettyDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
+  if (!match) return value || '';
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}

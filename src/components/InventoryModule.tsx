@@ -485,7 +485,7 @@ export const InventoryModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={openCreate}
-                          className="px-4 py-2 bg-[#1b5e3b] text-[#f6f3eb] text-xs font-bold rounded-lg cursor-pointer hover:bg-[#164a2f]"
+                          className="px-4 py-2 bg-[#16a477] text-[#ffffff] text-xs font-bold rounded-lg cursor-pointer hover:bg-[#0e805d]"
                         >
                           Add first item
                         </button>

@@ -45,7 +45,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 }) => {
   const { clients, settings, payments } = useBusiness();
   const [theme, setTheme] = useState<TemplateTheme>('corporate');
-  const [accentColor, setAccentColor] = useState(businessProfile.brandColor || '#2563eb');
+  const [accentColor, setAccentColor] = useState(businessProfile.brandColor || '#16a477');
   const [padding, setPadding] = useState<'normal' | 'compact' | 'spacious'>('normal');
   const [showWatermark, setShowWatermark] = useState(true);
   const [emailBusy, setEmailBusy] = useState(false);
@@ -189,6 +189,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
   // Color options
   const colors = [
+    { name: 'ZimInvoice', value: '#16a477' },
     { name: 'Royal Blue', value: '#2563eb' },
     { name: 'Emerald', value: '#059669' },
     { name: 'Crimson', value: '#dc2626' },
@@ -269,10 +270,10 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       : null;
 
   return (
-    <div className="fixed inset-0 bg-[#1c1915]/40 z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
+    <div className="fixed inset-0 bg-[#172b3d]/40 z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
       
       {/* Sidebar Tool Controller - HIDDEN on PRINT */}
-      <div className="w-full md:w-80 bg-[#fffdf8] border-b md:border-b-0 md:border-r border-[#e0d6c4] p-6 flex flex-col gap-6 text-[#1c1915] overflow-y-auto shrink-0 print:hidden">
+      <div className="w-full md:w-80 bg-[#ffffff] border-b md:border-b-0 md:border-r border-[#e7edf1] p-6 flex flex-col gap-6 text-[#172b3d] overflow-y-auto shrink-0 print:hidden">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-5 h-5 text-indigo-400" />
@@ -399,7 +400,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       <div id="print-sheet-wrapper" className="flex-1 bg-neutral-800 print:bg-white overflow-y-auto p-4 sm:p-8 flex justify-center">
         <div
           id="print-sheet"
-          className={`w-full max-w-3xl bg-white text-[#1c1915] rounded-lg shadow-sm border border-[#e0d6c4] relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:border-0 print:p-0 my-auto`}
+          className={`w-full max-w-3xl bg-white text-[#172b3d] rounded-lg shadow-sm border border-[#e7edf1] relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:border-0 print:p-0 my-auto`}
         >
           {/* SECURED WATERMARK BADGE */}
           {showWatermark && (
@@ -431,7 +432,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
             </div>
 
             <div className="text-right sm:text-right">
-              <h2 className="font-display text-3xl tracking-tight mb-2 text-[#1c1915]">
+              <h2 className="font-display text-3xl tracking-tight mb-2 text-[#172b3d]">
                 {isInvoice
                   ? document?.status === 'paid'
                     ? 'Receipt'
@@ -663,9 +664,9 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
           )}
 
           {/* FOOTER METADATA MARKUP */}
-          <div className="mt-16 pt-6 border-t border-[#e0d6c4] text-[#564f46] text-[11px] leading-relaxed">
+          <div className="mt-16 pt-6 border-t border-[#e7edf1] text-[#718096] text-[11px] leading-relaxed">
             <p>Not a ZIMRA fiscal tax invoice.</p>
-            <p className="mt-1 font-semibold text-[#1c1915]">ziminvoice.com</p>
+            <p className="mt-1 font-semibold text-[#172b3d]">ziminvoice.com</p>
           </div>
 
         </div>

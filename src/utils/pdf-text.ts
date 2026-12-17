@@ -52,7 +52,7 @@ export async function buildPdfBytes(input: PdfDocumentInput): Promise<Uint8Array
     pdf.text(sanitizePdfText(value) || ' ', x, yPos, { align });
   };
 
-  pdf.setFillColor(15, 23, 42);
+  pdf.setFillColor(16, 36, 58);
   pdf.rect(0, 0, pageWidth, 4, 'F');
 
   pdf.setFont('helvetica', 'bold');
@@ -60,7 +60,7 @@ export async function buildPdfBytes(input: PdfDocumentInput): Promise<Uint8Array
   pdf.setTextColor(15, 23, 42);
   draw(input.businessName || 'Business', left, y);
   pdf.setFontSize(13);
-  pdf.setTextColor(37, 99, 235);
+  pdf.setTextColor(14, 128, 93);
   draw(input.title, right, y, 'right');
   y += 6;
 

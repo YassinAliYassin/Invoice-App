@@ -1113,7 +1113,7 @@ export const InvoiceModule: React.FC = () => {
                         setActivePaymentInvoice(i);
                         setPayAmount(outstandingBal);
                       }}
-                      className="min-h-11 flex-1 bg-[#1b5e3b] hover:bg-[#164a2f] text-[#f6f3eb] font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-11 flex-1 bg-[#16a477] hover:bg-[#0e805d] text-[#ffffff] font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5" />
                       Record payment
