@@ -1,8 +1,18 @@
-import { getLocalSession } from './localAuth';
+import { getLocalSession, setLocalSession, type AuthSessionUser } from './localAuth';
 
 const FIELDS = ['clients', 'inventory', 'invoices', 'quotations', 'payments', 'settings', 'payroll', 'expenses'] as const;
 
 export type BooksSnapshot = Partial<Record<(typeof FIELDS)[number], unknown>>;
+
+export interface AuthProviders {
+  email?: boolean;
+  google?: boolean;
+}
+
+export interface AuthMeResponse {
+  user: { id: string; email: string; displayName: string } | null;
+  providers?: AuthProviders;
+}
 
 export function snapshotLocalBooks(uid: string): BooksSnapshot {
   const snapshot: BooksSnapshot = {};
@@ -69,20 +79,66 @@ export function installAccountSync() {
   };
 }
 
+export async function fetchAuthMe(): Promise<AuthMeResponse | null> {
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) return null;
+  try {
+    return (await response.json()) as AuthMeResponse;
+  } catch {
+    return null;
+  }
+}
+
+/** Restore a cookie-backed Cloudflare session (e.g. after Google OAuth redirect) and sync books. */
+export async function hydrateCloudSession(): Promise<AuthSessionUser | null> {
+  const me = await fetchAuthMe();
+  if (!me?.user?.id) return null;
+
+  const prior = booksToMigrate();
+  try {
+    const remote = await fetch('/api/sync', { credentials: 'same-origin' });
+    const contentType = remote.headers.get('content-type') || '';
+    if (remote.ok && contentType.includes('application/json')) {
+      const synced = (await remote.json()) as { payload?: Record<string, unknown> };
+      const payload = synced.payload;
+      if (payload && Object.keys(payload).length > 0) {
+        writeLocalBooks(me.user.id, payload);
+      } else if (prior && Object.keys(prior.snapshot).length > 0) {
+        writeLocalBooks(me.user.id, prior.snapshot);
+        await fetch('/api/sync', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(prior.snapshot),
+        }).catch(() => undefined);
+      }
+    }
+  } catch {
+    /* keep the sign-in even if initial sync is temporarily unreachable */
+  }
+
+  const session: AuthSessionUser = {
+    uid: me.user.id,
+    email: me.user.email,
+    displayName: me.user.displayName,
+    emailVerified: true,
+  };
+  setLocalSession(session);
+  return session;
+}
+
 export async function pushSignedInBooks(): Promise<void> {
   const session = getLocalSession();
   if (!session) return;
-  let me: Response;
-  try {
-    me = await fetch('/api/auth/me', { credentials: 'same-origin' });
-  } catch {
-    return;
-  }
-  if (!me.ok) return;
-  const type = me.headers.get('content-type') || '';
-  if (!type.includes('application/json')) return;
-  const body = (await me.json()) as { user?: { id?: string } | null };
-  if (!body.user?.id || body.user.id !== session.uid) return;
+  const body = await fetchAuthMe();
+  if (!body?.user?.id || body.user.id !== session.uid) return;
   await fetch('/api/sync', {
     method: 'PUT',
     credentials: 'same-origin',

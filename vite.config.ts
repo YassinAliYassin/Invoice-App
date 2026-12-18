@@ -54,9 +54,12 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//, /^\/_/, /\/[^/?]+\.[^/]+$/],
           runtimeCaching: [
             {
-              // GET /api/* is network-only. POST/PUT are not registered, so the
-              // browser sends them straight through and nothing is stored.
-              urlPattern: /^https?:\/\/[^/]+\/api\//,
+              // Fetch and XHR to /api/* (including /api/auth/google/*) stay
+              // NetworkOnly and are never cached. Full-page navigations are
+              // excluded here and by navigateFallbackDenylist, so the browser
+              // follows the Google 302 and stores the session cookie itself.
+              urlPattern: ({ url, request }: { url: URL; request: Request }) =>
+                url.pathname.startsWith('/api/') && request.mode !== 'navigate',
               handler: 'NetworkOnly',
             },
           ],
@@ -95,7 +98,7 @@ export default defineConfig(() => {
     },
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.ts', 'functions/**/*.test.ts'],
     },
     build: {
       chunkSizeWarningLimit: 900,

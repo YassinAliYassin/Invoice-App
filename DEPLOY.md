@@ -40,16 +40,18 @@ After deploying, check that `curl -sI https://SITE/` shows `x-frame-options: DEN
 
 No env vars are required for a working public site. Without the account service below, invoices stay in each visitor's browser.
 
-## Email sign-in (Cloudflare D1)
+## Email & Google sign-in (Cloudflare D1)
 
 This is optional until the database and secrets exist. The site keeps working offline without them. Do not commit real ids or keys.
 
 1. Create a D1 database named `ziminvoice` in the Cloudflare dashboard (or `npx wrangler d1 create ziminvoice`). Copy its id into `database_id` in `wrangler.toml`, replacing the placeholder `00000000-0000-0000-0000-000000000000`.
-2. Apply the migration:
+2. Apply the migrations (`migrations/0001_accounts.sql` and `migrations/0002_oauth_identities.sql`):
 
 ```bash
 npx wrangler d1 migrations apply ziminvoice --remote
 ```
+
+`0002_oauth_identities.sql` adds the `oauth_identities` table mapping `(provider, provider_user_id)` to `users.id` so Google accounts stay linked even if a Google email changes. If a deploy goes live before `0002_oauth_identities.sql` is applied, the Google callback still falls back cleanly to linking by verified lowercase email in `users`.
 
 3. Set these Pages secrets (Production and Preview). None of them belong in git:
 
@@ -60,11 +62,23 @@ npx wrangler d1 migrations apply ziminvoice --remote
 | `EMAIL_API_KEY` | Provider API key. Omit when `EMAIL_PROVIDER=log` |
 | `EMAIL_FROM` | From address the provider allows, for example `ZimInvoice <codes@ziminvoice.com>` |
 | `EMAIL_API_URL` | Only for `EMAIL_PROVIDER=http`. A POST endpoint that accepts `{ to, from, subject, text }` and a bearer token |
+| `GOOGLE_CLIENT_ID` | Optional. Google OAuth 2.0 Web application client ID for "Continue with Google" |
+| `GOOGLE_CLIENT_SECRET` | Optional. Google OAuth 2.0 Web application client secret |
 
 `log` prints the sign-in code to the function log so local `wrangler pages dev` works. Do not use `log` in production.
 
-4. Bind the D1 database to the Pages project as `DB` (the name in `wrangler.toml`). Pages Functions in `functions/` then serve `/api/auth/request-code`, `/api/auth/verify`, `/api/auth/me`, `/api/auth/logout`, and `/api/sync`.
-5. Redeploy the Pages project. The first successful email sign-in copies the books already in that browser into the empty account. Later edits sync back. If the account already has books, those replace the browser copy.
+### Google OAuth setup (optional)
+
+1. In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth 2.0 Client ID** (Application type: **Web application**).
+2. Add these **Authorized redirect URIs**:
+   - `https://ziminvoice.com/api/auth/google/callback`
+   - `https://www.ziminvoice.com/api/auth/google/callback`
+   - (Optional for local Wrangler dev) `http://localhost:8788/api/auth/google/callback`
+3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Cloudflare Pages secrets (Production and Preview).
+4. When both secrets are set, `GET /api/auth/me` reports `providers.google: true` and "Continue with Google" signs users in through `/api/auth/google/start` and `/api/auth/google/callback`. Existing email-code accounts with the same verified lowercase email are linked automatically. When the secrets are omitted, `GET /api/auth/me` reports `providers.google: false` and the Google button hides automatically.
+
+4. Bind the D1 database to the Pages project as `DB` (the name in `wrangler.toml`). Pages Functions in `functions/` then serve `/api/auth/request-code`, `/api/auth/verify`, `/api/auth/google/start`, `/api/auth/google/callback`, `/api/auth/me`, `/api/auth/logout`, and `/api/sync`.
+5. Redeploy the Pages project. The first successful sign-in copies the books already in that browser into the empty account. Later edits sync back. If the account already has books, those replace the browser copy.
 
 Direct Upload of `dist/` does not upload the `functions/` directory. Email sign-in needs a Git or Wrangler deploy so the Functions are published with the site. Keep sending `_headers` and `_redirects` as their own form fields when using Direct Upload for the static files.
 

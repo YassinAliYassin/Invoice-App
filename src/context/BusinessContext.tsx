@@ -50,6 +50,7 @@ import {
   localSignOut,
   AuthSessionUser,
 } from '../utils/localAuth';
+import { hydrateCloudSession } from '../utils/account-sync';
 import {
   addRepeatInterval,
   applyStockForNewInvoice,
@@ -317,15 +318,15 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     }, 4000);
 
     // Restore local session first (works even when Firebase Auth is broken).
-    // The Firebase SDK is fetched only when cloud sync is configured and there
-    // is no local session to restore.
+    // If none is stored locally, check for a Cloudflare session cookie (e.g.
+    // after returning from Google OAuth) before falling back to AuthPage or Firebase.
     const localSession = getLocalSession();
 
-    const finishLocal = () => {
+    const finishLocal = (session: AuthSessionUser | null) => {
       if (cancelled) return;
-      if (localSession) {
+      if (session) {
         setForceLocalAuth(true);
-        setUser(localSession);
+        setUser(session);
       } else {
         setUser(null);
         setLoading(false);
@@ -333,8 +334,8 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       window.clearTimeout(safety);
     };
 
-    if (!(isCloudSyncEnabled && !localSession)) {
-      finishLocal();
+    if (localSession) {
+      finishLocal(localSession);
       return () => {
         cancelled = true;
         window.clearTimeout(safety);
@@ -342,6 +343,18 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     void (async () => {
+      const cloudSession = await hydrateCloudSession();
+      if (cancelled) return;
+      if (cloudSession) {
+        finishLocal(cloudSession);
+        return;
+      }
+
+      if (!isCloudSyncEnabled) {
+        finishLocal(null);
+        return;
+      }
+
       try {
         await ensureFirebase();
       } catch (error) {
@@ -350,7 +363,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       if (cancelled) return;
       if (!auth) {
         setForceLocalAuth(true);
-        finishLocal();
+        finishLocal(null);
         return;
       }
       try {
