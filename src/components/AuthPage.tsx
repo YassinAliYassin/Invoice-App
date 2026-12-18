@@ -192,7 +192,7 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex bg-[#f4f7f8] text-[#172b3d] font-sans selection:bg-[#d8f3e9]">
+    <div className="safe-page w-full flex bg-[#f4f7f8] text-[#172b3d] font-sans selection:bg-[#d8f3e9]">
       <div className="hidden lg:flex lg:w-[46%] relative flex-col justify-between p-12 overflow-hidden bg-[#10243a]">
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-16">
@@ -288,7 +288,7 @@ export const AuthPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                  className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
                     mode === 'login'
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-500 hover:text-slate-700'
@@ -299,7 +299,7 @@ export const AuthPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => switchMode('signup')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                  className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
                     mode === 'signup'
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-500 hover:text-slate-700'
@@ -382,7 +382,7 @@ export const AuthPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 grid place-items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                       tabIndex={-1}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >

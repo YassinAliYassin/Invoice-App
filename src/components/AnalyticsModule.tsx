@@ -181,22 +181,22 @@ export const AnalyticsModule: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-4 pb-4">
-      <section className="flex justify-between items-center gap-4 mb-1 max-[720px]:items-start">
-        <div>
-          <h2 className="text-[17px] m-0 text-[#10243a] font-bold">
+      <section className="flex flex-col gap-3 mb-1 min-[721px]:flex-row min-[721px]:items-center min-[721px]:justify-between min-[721px]:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[17px] leading-snug m-0 text-[#10243a] font-bold">
             {firstName ? `Good day, ${firstName}` : 'Good day, welcome back'}{' '}
             <span aria-hidden="true">👋</span>
           </h2>
-          <p className="mt-[7px] mb-0 text-[#718096] text-[13px] max-[390px]:text-[11px]">
+          <p className="mt-[7px] mb-0 text-[#718096] text-[13px]">
             Here’s what’s happening with your business.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-[721px]:shrink-0">
           <select
             aria-label="Working period"
             value={period}
             onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}
-            className="min-[721px]:hidden border border-[#e7edf1] bg-white py-2.5 px-2.5 rounded-[9px] text-[#536577] text-xs cursor-pointer"
+            className="min-[721px]:hidden min-h-11 flex-1 border border-[#e7edf1] bg-white py-2.5 px-3 rounded-[9px] text-[#536577] cursor-pointer"
           >
             {PERIODS.map((option) => (
               <option key={option.id} value={option.id}>
@@ -204,7 +204,7 @@ export const AnalyticsModule: React.FC = () => {
               </option>
             ))}
           </select>
-          <button type="button" className="btn-primary max-[720px]:px-3" onClick={() => goTo('invoices', 'new-invoice')}>
+          <button type="button" className="btn-primary flex-1 min-[721px]:flex-none" onClick={() => goTo('invoices', 'new-invoice')}>
             <Plus className="w-3.5 h-3.5" />
             Create invoice
           </button>

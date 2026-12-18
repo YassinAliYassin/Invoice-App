@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Invoice, Quotation, Client } from '../types';
 import { formatMoney, minorUnits } from '../utils/currencies';
 import { Printer, Download, X, Eye, LayoutGrid, Sliders, Mail, MessageSquare, CheckCircle } from 'lucide-react';
@@ -49,6 +50,14 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
   const [padding, setPadding] = useState<'normal' | 'compact' | 'spacious'>('normal');
   const [showWatermark, setShowWatermark] = useState(true);
   const [emailBusy, setEmailBusy] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   // PDF Export function
   const handleExportPDF = async () => {
@@ -269,31 +278,32 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
         })
       : null;
 
-  return (
-    <div className="fixed inset-0 bg-[#172b3d]/40 z-50 flex flex-col md:flex-row h-screen print:p-0 print:bg-white overflow-hidden">
-      
-      {/* Sidebar Tool Controller - HIDDEN on PRINT */}
-      <div className="w-full md:w-80 bg-[#ffffff] border-b md:border-b-0 md:border-r border-[#e7edf1] p-6 flex flex-col gap-6 text-[#172b3d] overflow-y-auto shrink-0 print:hidden">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LayoutGrid className="w-5 h-5 text-indigo-400" />
-            <h3 className="font-semibold text-lg">Document Styles</h3>
+  return createPortal(
+    <div className="safe-screen fixed inset-0 z-[80] flex flex-col md:flex-row bg-[#172b3d]/40 print:bg-white overflow-hidden" role="dialog" aria-modal="true" aria-label="Document preview">
+      {/* Style controls stay short on a phone so the invoice itself is on screen. */}
+      <div className="w-full md:w-80 max-h-[42vh] md:max-h-none bg-[#ffffff] border-b md:border-b-0 md:border-r border-[#e7edf1] flex flex-col min-h-0 shrink-0 text-[#172b3d] print:hidden">
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 md:px-6 md:pt-6 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <LayoutGrid className="w-5 h-5 text-[#16a477] shrink-0" />
+            <h3 className="font-semibold text-lg text-[#10243a] truncate">Document Styles</h3>
           </div>
-          <button onClick={onClose} className="p-1 px-2.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-400">
+          <button type="button" onClick={onClose} className="min-h-11 min-w-11 grid place-items-center rounded-[9px] border border-[#e7edf1] bg-white text-[#10243a]" aria-label="Close preview">
             <X className="w-4 h-4" />
           </button>
         </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 md:px-6 md:pb-6 flex flex-col gap-6">
 
         {/* Theme select option */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs text-neutral-400 font-medium">Layout Template</label>
+          <label className="text-xs text-[#718096] font-medium">Layout Template</label>
           <div className="grid grid-cols-2 gap-2">
             {(['corporate', 'minimalist', 'modernTech', 'elegantSerif'] as TemplateTheme[]).map((t) => (
               <button
                 key={t}
+                type="button"
                 onClick={() => setTheme(t)}
-                className={`py-2 px-3 text-xs rounded border text-left flex flex-col gap-1 transition-all ${
-                  theme === t ? 'bg-indigo-600/25 border-indigo-500 text-white' : 'border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                className={`min-h-11 py-2 px-3 text-xs rounded-[9px] border text-left flex flex-col gap-1 transition-all ${
+                  theme === t ? 'bg-[#e9f8f2] border-[#16a477] text-[#10243a]' : 'border-[#e7edf1] text-[#536577] hover:border-[#9bdcc5]'
                 }`}
               >
                 <LayoutGrid className="w-4 h-4" />
@@ -305,15 +315,15 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
         {/* Accent coloring selectors */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs text-neutral-400 font-medium">Brand Accent Color</label>
+          <label className="text-xs text-[#718096] font-medium">Brand Accent Color</label>
           <div className="grid grid-cols-6 gap-2">
             {colors.map((c) => (
               <button
                 key={c.value}
                 onClick={() => setAccentColor(c.value)}
                 style={{ backgroundColor: c.value }}
-                className={`w-8 h-8 rounded-full border-2 transition-transform ${
-                  accentColor === c.value ? 'border-white scale-110' : 'border-transparent'
+                className={`w-11 h-11 sm:w-8 sm:h-8 rounded-full border-2 transition-transform ${
+                  accentColor === c.value ? 'border-[#10243a] scale-110' : 'border-transparent'
                 }`}
                 title={c.name}
               />
@@ -323,17 +333,18 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
         {/* Padding and spacing density controls */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs text-neutral-400 font-medium font-mono flex items-center gap-1">
+          <label className="text-xs text-[#718096] font-medium font-mono flex items-center gap-1">
             <Sliders className="w-3.5 h-3.5" />
             Content Density / Padding
           </label>
-          <div className="grid grid-cols-3 gap-1 rounded bg-neutral-800 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-[9px] bg-[#f4f7f8] p-1">
             {(['compact', 'normal', 'spacious'] as const).map((p) => (
               <button
                 key={p}
+                type="button"
                 onClick={() => setPadding(p)}
-                className={`text-[10px] py-1 px-2 rounded capitalize font-medium ${
-                  padding === p ? 'bg-neutral-700 text-white' : 'text-neutral-400 hover:text-white'
+                className={`min-h-11 text-[10px] py-1 px-2 rounded-[7px] capitalize font-medium ${
+                  padding === p ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#718096] hover:text-[#10243a]'
                 }`}
               >
                 {p}
@@ -344,8 +355,8 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
         {/* Options */}
         <div className="flex flex-col gap-2 mt-2">
-          <label className="text-xs text-neutral-400 font-medium">Extra Attributes</label>
-          <label className="flex items-center gap-2 cursor-pointer text-xs text-neutral-300 bg-neutral-800/55 p-2 rounded">
+          <label className="text-xs text-[#718096] font-medium">Extra Attributes</label>
+          <label className="min-h-11 flex items-center gap-2 cursor-pointer text-xs text-[#172b3d] bg-[#f4f7f8] p-2 rounded-[9px]">
             <input
               type="checkbox"
               checked={showWatermark}
@@ -358,12 +369,12 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
         {/* Export & Share triggers */}
         <div className="flex flex-col gap-2 border-t border-neutral-800 pt-5">
-          <label className="text-xs text-neutral-400 font-medium">Share & Core Exports</label>
+          <label className="text-xs text-[#718096] font-medium">Share & Core Exports</label>
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={handleEmailShare}
               disabled={emailBusy}
-              className="py-2.5 px-3 bg-neutral-800 hover:bg-neutral-700 hover:text-white text-neutral-300 rounded text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-800 disabled:opacity-50"
+              className="min-h-11 py-2.5 px-3 bg-[#10243a] hover:bg-[#203d55] text-white rounded-[9px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border border-[#10243a] disabled:opacity-50"
               title="Share via Mail"
             >
               <Mail className="w-3.5 h-3.5 text-blue-400" />
@@ -371,7 +382,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
             </button>
             <button
               onClick={handleWhatsAppShare}
-              className="py-2.5 px-3 bg-neutral-800 hover:bg-neutral-700 hover:text-white text-neutral-300 rounded text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-800"
+              className="min-h-11 py-2.5 px-3 bg-[#10243a] hover:bg-[#203d55] text-white rounded-[9px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer border border-[#10243a]"
               title="Share via WhatsApp"
             >
               <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
@@ -384,7 +395,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
         <div className="flex flex-col gap-2 mt-auto pt-6 border-t border-neutral-800">
           <button
             onClick={handleExportPDF}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded flex items-center justify-center gap-2 font-medium text-sm transition-colors cursor-pointer"
+            className="min-h-11 w-full bg-[#16a477] hover:bg-[#0e805d] text-white py-2.5 rounded flex items-center justify-center gap-2 font-medium text-sm transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
             Download as PDF
@@ -394,13 +405,14 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
             Optimized for standard letters/A4 pages. Generates durable PDF via system print/save dialog.
           </div>
         </div>
+        </div>
       </div>
 
       {/* Main Document Canvas Live Preview Panel */}
-      <div id="print-sheet-wrapper" className="flex-1 bg-neutral-800 print:bg-white overflow-y-auto p-4 sm:p-8 flex justify-center">
+      <div id="print-sheet-wrapper" className="flex-1 min-h-0 min-w-0 bg-[#10243a] print:bg-white overflow-y-auto overflow-x-hidden p-4 sm:p-8 flex justify-center">
         <div
           id="print-sheet"
-          className={`w-full max-w-3xl bg-white text-[#172b3d] rounded-lg shadow-sm border border-[#e7edf1] relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:border-0 print:p-0 my-auto`}
+          className={`w-full max-w-3xl min-w-0 overflow-hidden bg-white text-[#172b3d] rounded-lg shadow-sm border border-[#e7edf1] relative transition-all ${themeFonts[theme]} ${getPaddingClass()} print:shadow-none print:border-0 print:p-0 my-auto h-fit`}
         >
           {/* SECURED WATERMARK BADGE */}
           {showWatermark && (
@@ -549,19 +561,19 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
 
           {/* STANDARD LINE ITEMS GRID (For Invoices/Quotes) */}
           {!isStatement && (
-            <div className="mb-10 overflow-x-auto">
+            <div className="mb-10 max-w-full overflow-x-auto">
               <table className="w-full text-left text-xs text-zinc-600 border-collapse">
                 <thead>
                   <tr className="border-b-2 border-zinc-100 font-semibold" style={{ borderBottomColor: `${accentColor}20` }}>
                     <th className="py-3 px-1 text-zinc-600 uppercase tracking-wider text-[10px]">Description</th>
-                    <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-center">SKU</th>
-                    <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-16">Qty</th>
-                    <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-24">Unit Price</th>
+                    <th className="hidden sm:table-cell py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-center">SKU</th>
+                    <th className="py-3 px-1 sm:px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right whitespace-nowrap sm:w-16">Qty</th>
+                    <th className="py-3 px-1 sm:px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right whitespace-nowrap sm:w-24">Price</th>
                     {showDiscount && (
-                      <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-16">Disc %</th>
+                      <th className="py-3 px-1 sm:px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right sm:w-16">Disc</th>
                     )}
-                    <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-16">VAT %</th>
-                    <th className="py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-28">Total Price</th>
+                    <th className="hidden sm:table-cell py-3 px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right w-16">VAT %</th>
+                    <th className="py-3 px-1 sm:px-3 text-zinc-600 uppercase tracking-wider text-[10px] text-right whitespace-nowrap sm:w-28">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 font-sans">
@@ -569,27 +581,27 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                     const amounts = lineAmounts(item, vatOn, minorUnits(docCurrency));
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50/30">
-                        <td className="py-3.5 px-1">
+                        <td className="py-3.5 px-1 break-words">
                           <p className="font-bold text-zinc-800 text-sm">{item.description}</p>
                         </td>
-                        <td className="py-3.5 px-3 text-center text-zinc-400 font-mono text-[10px] uppercase">
+                        <td className="hidden sm:table-cell py-3.5 px-3 text-center text-zinc-400 font-mono text-[10px] uppercase">
                           {item.sku || 'N/A'}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-zinc-700">
+                        <td className="py-3.5 px-1 sm:px-3 text-right font-mono text-zinc-700">
                           {item.quantity}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-zinc-700">
+                        <td className="py-3.5 px-1 sm:px-3 text-right font-mono text-zinc-700">
                           {money(item.price)}
                         </td>
                         {showDiscount && (
-                          <td className="py-3.5 px-3 text-right font-mono text-zinc-400">
+                          <td className="py-3.5 px-1 sm:px-3 text-right font-mono text-zinc-400">
                             {item.discountPercent || 0}%
                           </td>
                         )}
-                        <td className="py-3.5 px-3 text-right font-mono text-zinc-400">
+                        <td className="hidden sm:table-cell py-3.5 px-3 text-right font-mono text-zinc-400">
                           {vatOn ? `${item.taxRate || 0}%` : '—'}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono font-bold text-zinc-800">
+                        <td className="py-3.5 px-1 sm:px-3 text-right font-mono font-bold text-zinc-800">
                           {money(amounts.total)}
                         </td>
                       </tr>
@@ -672,6 +684,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
         </div>
       </div>
 
-    </div>
+    </div>,
+    window.document.body
   );
 };
