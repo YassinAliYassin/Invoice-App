@@ -20,6 +20,8 @@ export interface AccountEnv {
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 export function json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
@@ -50,4 +52,14 @@ export function sessionCookie(token: string, maxAge: number): string {
 
 export function clearSessionCookie(): string {
   return 'ziminvoice_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+}
+
+/** Short-lived PKCE cookie. Path covers /api/auth/google/start and /callback. */
+export function googleOauthCookie(payload: string, maxAge = 600): string {
+  const flags = 'HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google';
+  return `ziminvoice_google_oauth=${encodeURIComponent(payload)}; ${flags}; Max-Age=${maxAge}`;
+}
+
+export function clearGoogleOauthCookie(): string {
+  return 'ziminvoice_google_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google; Max-Age=0';
 }

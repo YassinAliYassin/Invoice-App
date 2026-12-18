@@ -71,7 +71,9 @@ describe('service worker leaves the API on the network', () => {
     const config = read('vite.config.ts');
     expect(config).toContain('navigateFallbackDenylist: [/^\\/api\\//, /^\\/_/, /\\/[^/?]+\\.[^/]+$/]');
     expect(config).toContain("handler: 'NetworkOnly'");
-    expect(config).toContain('urlPattern: /^https?:\\/\\/[^/]+\\/api\\//');
+    expect(config).toContain("url.pathname.startsWith('/api/')");
+    expect(config).toContain("request.mode !== 'navigate'");
+    expect(config).toContain('/api/auth/google/*');
     expect(config).toContain("theme_color: '#10243a'");
     expect(config).toContain("background_color: '#f4f7f8'");
     expect(config).toContain("display: 'standalone'");
