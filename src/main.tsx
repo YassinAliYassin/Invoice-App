@@ -19,9 +19,15 @@ if (import.meta.env.PROD) {
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return;
-      window.setInterval(() => {
+      const check = () => {
         registration.update().catch(() => {});
-      }, 60 * 60 * 1000);
+      };
+      // A home-screen launch often resumes a suspended page. Check then,
+      // so a new Cloudflare Pages deploy is not stuck behind an old worker.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') check();
+      });
+      window.setInterval(check, 60 * 60 * 1000);
     },
   });
 }

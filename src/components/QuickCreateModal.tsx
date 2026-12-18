@@ -56,12 +56,12 @@ export const QuickCreateModal: React.FC = () => {
   if (!openQuickCreate) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[12vh] px-4">
+    <div className="safe-overlay fixed inset-0 z-[100] flex items-start justify-center">
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
         onClick={() => setOpenQuickCreate(false)}
       />
-      <div className="relative w-full max-w-lg card-modern p-2 shadow-2xl animate-scale-in overflow-hidden">
+      <div className="relative mt-[8vh] w-full max-w-lg card-modern p-2 shadow-2xl animate-scale-in overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center">
@@ -75,7 +75,7 @@ export const QuickCreateModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setOpenQuickCreate(false)}
-            className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="min-h-11 min-w-11 grid place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

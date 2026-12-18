@@ -529,7 +529,7 @@ export const InvoiceModule: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 min-w-0">
 
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -587,7 +587,7 @@ export const InvoiceModule: React.FC = () => {
       )}
 
       {showAddForm && (
-        <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col gap-4 max-w-4xl">
+        <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-sm flex flex-col gap-4 max-w-4xl min-w-0">
           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2">
             {editingId ? 'Edit Invoice' : 'Configure Client Invoice Details'}
           </h3>
@@ -669,7 +669,7 @@ export const InvoiceModule: React.FC = () => {
                 type="button"
                 onClick={() => void requestSuggestedLines()}
                 disabled={draftBusy}
-                className="text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer disabled:opacity-50"
+                className="min-h-11 text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer disabled:opacity-50"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {draftBusy ? 'Suggesting…' : 'Suggest lines'}
@@ -722,7 +722,7 @@ export const InvoiceModule: React.FC = () => {
               <button
                 type="button"
                 onClick={addLine}
-                className="text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer shadow-sm active:scale-95"
+                className="min-h-11 text-xs bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer shadow-sm active:scale-95"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add a line
@@ -730,8 +730,8 @@ export const InvoiceModule: React.FC = () => {
             </div>
 
             {lineItems.map((line, idx) => (
-              <div key={line.id} className="grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-12 sm:col-span-3 flex flex-col gap-1">
+              <div key={line.id} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end min-w-0">
+                <div className="col-span-2 sm:col-span-3 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Add registered catalog item</span>
                   <select
                     onChange={(e) => handleItemSelect(idx, e.target.value)}
@@ -750,7 +750,7 @@ export const InvoiceModule: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="col-span-6 sm:col-span-3 flex flex-col gap-1">
+                <div className="col-span-2 sm:col-span-3 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Service/Product Description *</span>
                   <input
                     type="text"
@@ -762,7 +762,7 @@ export const InvoiceModule: React.FC = () => {
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Qty *</span>
                   <input
                     type="number"
@@ -773,7 +773,7 @@ export const InvoiceModule: React.FC = () => {
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-2 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-2 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Price ({currency}) *</span>
                   <input
                     type="number"
@@ -785,7 +785,7 @@ export const InvoiceModule: React.FC = () => {
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">Disc %</span>
                   <input
                     type="number"
@@ -797,7 +797,7 @@ export const InvoiceModule: React.FC = () => {
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1 min-w-0">
                   <span className="text-[10px] font-semibold text-slate-400 font-mono uppercase">VAT %</span>
                   <input
                     type="number"
@@ -808,12 +808,12 @@ export const InvoiceModule: React.FC = () => {
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex justify-center pb-2">
+                <div className="col-span-2 sm:col-span-1 flex sm:justify-center sm:pb-2">
                   <button
                     type="button"
                     onClick={() => removeLine(idx)}
                     disabled={lineItems.length === 1}
-                    className="text-xs text-red-500 hover:text-red-700 disabled:opacity-30 cursor-pointer"
+                    className="min-h-11 px-3 text-xs text-red-500 hover:text-red-700 disabled:opacity-30 cursor-pointer"
                   >
                     Delete row
                   </button>
@@ -875,18 +875,18 @@ export const InvoiceModule: React.FC = () => {
             />
           </div>
 
-          <div className="flex justify-end gap-2.5 mt-2 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap justify-end gap-2.5 mt-2 border-t border-slate-100 pt-4">
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
+              className="min-h-11 px-4 py-2 hover:bg-slate-100 rounded-lg text-xs font-bold text-slate-500 transition-all cursor-pointer border border-transparent hover:border-slate-200 flex items-center gap-1.5"
             >
               <X className="w-3.5 h-3.5" />
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shadow-indigo-100"
+              className="min-h-11 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shadow-indigo-100"
             >
               <Check className="w-3.5 h-3.5" />
               {editingId ? 'Save Invoice Changes' : 'Issue & Register Invoice'}
@@ -896,25 +896,25 @@ export const InvoiceModule: React.FC = () => {
       )}
 
       {/* Filter and search group rows */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 sm:justify-between sm:items-center bg-white border border-slate-200 p-4 rounded-xl shadow-sm min-w-0">
         <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-400 focus-within:border-blue-500 w-full sm:max-w-md transition-all">
           <Search className="w-4 h-4" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search invoices by number or client name..."
+            placeholder="Search number or customer"
             className="text-xs w-full bg-transparent outline-none text-slate-700 font-sans"
           />
         </div>
 
         {/* Filter status buttons */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
           {(['all', 'draft', 'sent', 'paid', 'overdue'] as const).map((stat) => (
             <button
               key={stat}
               onClick={() => setFilterStatus(stat)}
-              className={`py-1 px-3 text-[10px] rounded-md uppercase font-bold transition-all cursor-pointer ${
+              className={`min-h-11 py-1 px-3 text-[10px] rounded-md uppercase font-bold transition-all cursor-pointer ${
                 filterStatus === stat ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -935,7 +935,7 @@ export const InvoiceModule: React.FC = () => {
           return (
             <div key={i.id} className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-200">
               <div>
-                <div className="flex justify-between items-start border-b border-slate-100 pb-3 mb-3">
+                <div className="flex flex-wrap justify-between items-start gap-2 border-b border-slate-100 pb-3 mb-3">
                   <div>
                     <span className="font-mono text-xs text-blue-700 font-bold bg-blue-50 px-2 py-1 rounded-md leading-none">
                       {i.invoiceNumber}
@@ -962,7 +962,7 @@ export const InvoiceModule: React.FC = () => {
 
                     <button
                       onClick={() => duplicateInvoice(i)}
-                      className="p-1 rounded text-slate-300 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                      className="min-h-11 min-w-11 grid place-items-center rounded text-slate-300 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
                       title="Duplicate Invoice"
                     >
                       <Copy className="w-3.5 h-3.5" />
@@ -970,7 +970,7 @@ export const InvoiceModule: React.FC = () => {
                     {i.status !== 'paid' && (
                       <button
                         onClick={() => openEdit(i)}
-                        className="p-1 rounded text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                        className="min-h-11 min-w-11 grid place-items-center rounded text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                         title="Edit Invoice"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -980,7 +980,7 @@ export const InvoiceModule: React.FC = () => {
                       onClick={() => {
                         if (window.confirm(`Delete invoice ${i.invoiceNumber}?`)) removeInvoice(i.id);
                       }}
-                      className="p-1 rounded text-slate-300 hover:text-red-500 hover:bg-red-50 cursor-pointer"
+                      className="min-h-11 min-w-11 grid place-items-center rounded text-slate-300 hover:text-red-500 hover:bg-red-50 cursor-pointer"
                       title="Delete Invoice"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1028,7 +1028,7 @@ export const InvoiceModule: React.FC = () => {
                     {i.status === 'draft' && (
                       <button
                         onClick={() => updateInvoiceStatus(i.id, 'sent')}
-                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-11 flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
                         Mark as Sent
@@ -1037,7 +1037,7 @@ export const InvoiceModule: React.FC = () => {
                     {(i.status === 'sent' || i.status === 'overdue' || i.status === 'draft') && (
                       <button
                         onClick={() => updateInvoiceStatus(i.id, 'paid')}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-11 flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Mark as Paid
@@ -1046,7 +1046,7 @@ export const InvoiceModule: React.FC = () => {
                   </div>
                 )}
 
-                <div className="flex gap-2">
+                <div className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-2">
                   <button
                     onClick={() => setSelectedInvoiceForPreview(i)}
                     className="min-h-11 flex-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer"
@@ -1152,7 +1152,7 @@ export const InvoiceModule: React.FC = () => {
                         () => setErrorLocal('Could not copy the summary.')
                       );
                     }}
-                    className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                    className="min-h-11 flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
                   >
                     Copy summary
                   </button>
@@ -1178,7 +1178,7 @@ export const InvoiceModule: React.FC = () => {
                           () => setErrorLocal('Could not copy the receipt.')
                         );
                       }}
-                      className="flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
+                      className="min-h-11 flex-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg text-[11px] cursor-pointer"
                     >
                       Copy receipt
                     </button>
@@ -1188,7 +1188,7 @@ export const InvoiceModule: React.FC = () => {
                 {outstandingBal > 0 && (
                   <button
                     onClick={() => handleDraftAiReminder(i)}
-                    className="w-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    className="min-h-11 w-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-bold py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-blue-500" />
                     Draft AI Email Reminder
@@ -1215,14 +1215,14 @@ export const InvoiceModule: React.FC = () => {
 
       {/* 1. Record Payment Popup Dialog Modal */}
       {activePaymentInvoice && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-sm shadow-2xl flex flex-col gap-4">
+        <div className="safe-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 w-full max-w-sm max-h-full overflow-y-auto shadow-2xl flex flex-col gap-4">
             <div className="flex justify-between items-start">
               <div>
                 <h3 className="font-bold text-base text-slate-900">Record Credit Transaction</h3>
                 <p className="text-xs text-slate-500 mt-0.5 font-sans">Recording funds received toward Invoice {activePaymentInvoice.invoiceNumber}</p>
               </div>
-              <button onClick={() => setActivePaymentInvoice(null)} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">
+              <button onClick={() => setActivePaymentInvoice(null)} className="min-h-11 min-w-11 grid place-items-center text-slate-400 hover:text-slate-600 font-bold cursor-pointer shrink-0" aria-label="Close">
                 ✕
               </button>
             </div>
@@ -1282,17 +1282,17 @@ export const InvoiceModule: React.FC = () => {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-100">
+              <div className="flex flex-wrap justify-end gap-2 mt-4 pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setActivePaymentInvoice(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-xs text-slate-500 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-11 px-4 py-2 border border-slate-200 rounded-lg text-xs text-slate-500 hover:bg-slate-50 cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                  className="min-h-11 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer"
                 >
                   Apply Funds
                 </button>
@@ -1304,8 +1304,8 @@ export const InvoiceModule: React.FC = () => {
 
       {/* 2. Smart Overdue Email Reminder Assistant Drawer */}
       {aiReminderInvoice && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-sans">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-2xl shadow-2xl flex flex-col gap-4">
+        <div className="safe-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center font-sans">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 w-full max-w-2xl max-h-full overflow-y-auto shadow-2xl flex flex-col gap-4">
             <div className="flex justify-between items-start border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-5 h-5 text-blue-600 animate-pulse" />
@@ -1314,7 +1314,7 @@ export const InvoiceModule: React.FC = () => {
                   <p className="text-xs text-slate-500">Overdue Reminders dynamically customized based on invoice specifics.</p>
                 </div>
               </div>
-              <button onClick={() => setAiReminderInvoice(null)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">
+              <button onClick={() => setAiReminderInvoice(null)} className="min-h-11 min-w-11 grid place-items-center text-slate-400 hover:text-slate-700 font-bold cursor-pointer shrink-0" aria-label="Close">
                 ✕
               </button>
             </div>
@@ -1380,14 +1380,14 @@ export const InvoiceModule: React.FC = () => {
               <div className="flex gap-2">
                 <button
                   onClick={() => setAiReminderInvoice(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-11 px-4 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-50 cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   onClick={handleSendEmail}
                   disabled={isAiDrafting || isSendingEmail || !aiDraftSubject}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="min-h-11 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {isSendingEmail ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

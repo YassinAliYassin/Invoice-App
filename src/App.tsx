@@ -54,7 +54,7 @@ const SettingsModule = lazy(() =>
 );
 
 const LoadingScreen: React.FC = () => (
-  <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#f4f7f8] gap-4">
+  <div className="safe-page w-full flex flex-col items-center justify-center bg-[#f4f7f8] gap-4">
     <div className="w-11 h-11 rounded-[11px] bg-[#16a477] flex items-center justify-center font-black text-white text-lg">
       Z
     </div>
@@ -187,7 +187,7 @@ const AppShell: React.FC = () => {
   const title = pageTitle(activeTab, settingsView);
 
   return (
-    <div className="h-screen w-screen flex bg-[#f4f7f8] text-[#172b3d] font-sans overflow-hidden selection:bg-[#d8f3e9] selection:text-[#10243a]">
+    <div className="app-shell flex bg-[#f4f7f8] text-[#172b3d] font-sans overflow-hidden selection:bg-[#d8f3e9] selection:text-[#10243a]">
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-[#10243a]/45 min-[721px]:hidden"
@@ -196,7 +196,7 @@ const AppShell: React.FC = () => {
       )}
 
       <aside
-        className={`fixed min-[721px]:relative inset-y-0 left-0 z-50 w-[260px] min-[721px]:w-[248px] shrink-0 bg-[#10243a] text-[#d9e5ed] flex flex-col gap-7 px-[17px] py-[25px] transition-transform duration-200 min-[721px]:translate-x-0 ${
+        className={`nav-drawer fixed min-[721px]:relative inset-y-0 left-0 z-50 h-dvh max-h-dvh overflow-hidden w-[260px] min-[721px]:w-[248px] shrink-0 bg-[#10243a] text-[#d9e5ed] flex flex-col gap-7 transition-transform duration-200 min-[721px]:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0 shadow-[0_12px_34px_rgba(16,36,58,0.18)]' : '-translate-x-[105%] min-[721px]:translate-x-0'
         }`}
       >
@@ -212,7 +212,7 @@ const AppShell: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-7">
+        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 flex flex-col gap-7">
           {(['Workspace', 'Manage'] as const).map((group) => (
             <div key={group}>
               <p className="text-[10px] uppercase tracking-[1.5px] text-[#8298aa] px-3 mb-2">{group}</p>
@@ -229,7 +229,7 @@ const AppShell: React.FC = () => {
                         key={item.label}
                         type="button"
                         onClick={() => openNav(item)}
-                        className={`border-0 text-left px-3 py-3 rounded-[10px] flex gap-3 items-center text-[13px] cursor-pointer transition-colors ${
+                        className={`border-0 text-left min-h-11 px-3 py-3 rounded-[10px] flex gap-3 items-center text-[13px] cursor-pointer transition-colors ${
                           isActive
                             ? 'bg-[#203d55] text-white shadow-[inset_3px_0_0_#16a477]'
                             : 'bg-transparent text-[#c6d4de] hover:bg-[#203d55] hover:text-white'
@@ -243,11 +243,10 @@ const AppShell: React.FC = () => {
               </nav>
             </div>
           ))}
-        </div>
 
-        <div className="mt-auto bg-[#1a354c] border border-[#2c4b62] rounded-[14px] p-[15px]">
+        <div className="mt-auto shrink-0 bg-[#1a354c] border border-[#2c4b62] rounded-[14px] p-[15px]">
           <strong className="block text-white text-[13px] mb-1.5">Built for business in Zimbabwe.</strong>
-          <p className="text-[11px] leading-relaxed text-[#adc0ce] m-0 mb-2">
+          <p className="hidden min-[721px]:block text-[11px] leading-relaxed text-[#adc0ce] m-0 mb-2">
             Keep your invoices, customers and everyday numbers organised in one place.
           </p>
           <p className="text-[10px] text-[#9fb2c1] mb-2">
@@ -257,27 +256,28 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => openNav(navigationItems.find((item) => item.id === 'reports')!)}
-            className="text-[#70dfba] text-[11px] font-bold cursor-pointer bg-transparent border-0 p-0"
+            className="min-h-11 inline-flex items-center text-[#70dfba] text-[11px] font-bold cursor-pointer bg-transparent border-0 px-0"
           >
             Explore features →
           </button>
         </div>
+        </div>
       </aside>
 
       <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden bg-[#f4f7f8]">
-        <div className="max-w-[1400px] mx-auto px-[34px] max-[720px]:px-[15px] pb-12 max-[720px]:pb-9">
-          <header className="sticky top-0 z-20 bg-[#f4f7f8]/95 backdrop-blur-sm pt-7 max-[720px]:pt-[19px] pb-[30px] max-[720px]:pb-[23px] flex justify-between items-center gap-[18px]">
+        <div className="app-main-frame max-w-[1400px] mx-auto">
+          <header className="app-topbar sticky top-0 z-20 bg-[#f4f7f8]/95 backdrop-blur-sm pb-[30px] max-[720px]:pb-[23px] flex justify-between items-center gap-3">
             <div className="flex items-center min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open menu"
-                className="hidden max-[720px]:inline-grid place-items-center w-9 h-9 border border-[#e7edf1] bg-white rounded-[9px] mr-[9px] text-[#10243a] cursor-pointer"
+                className="hidden max-[720px]:inline-grid place-items-center w-11 h-11 border border-[#e7edf1] bg-white rounded-[9px] mr-[9px] text-[#10243a] cursor-pointer shrink-0"
               >
                 <Menu className="w-4 h-4" />
               </button>
               <div className="min-w-0">
-                <div className="text-[#718096] text-xs mb-[5px]">{todayLabel}</div>
+                <div className="text-[#718096] text-xs mb-[5px] truncate">{todayLabel}</div>
                 <h1 className="text-[25px] max-[720px]:text-[21px] tracking-[-0.7px] m-0 text-[#10243a] font-bold truncate">
                   {title}
                 </h1>
@@ -305,7 +305,7 @@ const AppShell: React.FC = () => {
                   aria-label="Account menu"
                   aria-expanded={accountOpen}
                   onClick={() => setAccountOpen((open) => !open)}
-                  className="w-9 h-9 rounded-full grid place-items-center bg-[#d8f3e9] text-[#087653] text-xs font-extrabold cursor-pointer overflow-hidden"
+                  className="w-11 h-11 rounded-full grid place-items-center bg-[#d8f3e9] text-[#087653] text-xs font-extrabold cursor-pointer overflow-hidden"
                 >
                   {'photoURL' in user && user.photoURL ? (
                     <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
@@ -314,13 +314,13 @@ const AppShell: React.FC = () => {
                   )}
                 </button>
                 {accountOpen && (
-                  <div className="absolute right-0 top-11 z-30 w-56 rounded-[14px] border border-[#e7edf1] bg-white p-3 shadow-[0_12px_34px_rgba(16,36,58,0.08)]">
+                  <div className="absolute right-0 top-12 z-30 w-56 rounded-[14px] border border-[#e7edf1] bg-white p-3 shadow-[0_12px_34px_rgba(16,36,58,0.08)]">
                     <p className="text-xs font-bold text-[#10243a] truncate">{user.displayName || 'Your account'}</p>
                     <p className="text-[11px] text-[#718096] truncate">{user.email || ''}</p>
                     <button
                       type="button"
                       onClick={() => void logOutProcess()}
-                      className="mt-3 w-full inline-flex items-center gap-2 text-xs font-bold text-[#d95b5b] cursor-pointer bg-transparent border-0 p-0"
+                      className="mt-3 min-h-11 w-full inline-flex items-center gap-2 text-xs font-bold text-[#d95b5b] cursor-pointer bg-transparent border-0 px-0"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Sign out

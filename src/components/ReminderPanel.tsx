@@ -160,7 +160,7 @@ export const ReminderPanel: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   ).length;
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="safe-overlay fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center">
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto flex flex-col">
         <div className="flex items-start justify-between gap-4 p-5 border-b border-slate-100">
           <div>
@@ -173,7 +173,7 @@ export const ReminderPanel: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="min-h-11 min-w-11 grid place-items-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
             aria-label="Close reminders"
           >
             <X className="w-4 h-4" />

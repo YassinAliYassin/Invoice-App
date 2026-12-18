@@ -49,7 +49,17 @@ export default defineConfig(() => {
         },
         workbox: {
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          // Never rewrite /api (auth, sync) or real files to the SPA shell.
+          // The extension pattern is Workbox's own default; setting denylist replaces it.
+          navigateFallbackDenylist: [/^\/api\//, /^\/_/, /\/[^/?]+\.[^/]+$/],
+          runtimeCaching: [
+            {
+              // GET /api/* is network-only. POST/PUT are not registered, so the
+              // browser sends them straight through and nothing is stored.
+              urlPattern: /^https?:\/\/[^/]+\/api\//,
+              handler: 'NetworkOnly',
+            },
+          ],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,txt,xml}'],
           // PDF and Firebase load on demand. Leave them out of the precache
           // so the first visit is not busy downloading them.

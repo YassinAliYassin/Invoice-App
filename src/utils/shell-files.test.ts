@@ -36,6 +36,50 @@ describe('static shell files', () => {
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('rel="icon"');
   });
+
+  it('exposes the iPhone web-app tags and the navy theme', () => {
+    const html = read('index.html');
+    expect(html).toContain('viewport-fit=cover');
+    expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
+    expect(html).toContain('name="mobile-web-app-capable" content="yes"');
+    expect(html).toContain('name="apple-mobile-web-app-status-bar-style" content="default"');
+    expect(html).toContain('name="apple-mobile-web-app-title" content="ZimInvoice"');
+    expect(html).toContain('name="theme-color" content="#10243a"');
+    expect(html).toContain('rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"');
+  });
+
+  it('ships crisp ZimInvoice home-screen icons', () => {
+    expect(pngSize('public/apple-touch-icon.png')).toEqual({ width: 180, height: 180 });
+    expect(pngSize('public/pwa-192.png')).toEqual({ width: 192, height: 192 });
+    expect(pngSize('public/pwa-512.png')).toEqual({ width: 512, height: 512 });
+    expect(pngSize('public/pwa-maskable-512.png')).toEqual({ width: 512, height: 512 });
+    const script = read('scripts/generate-brand-assets.py');
+    expect(script).toContain('#10243a');
+    expect(script).toContain('#16a477');
+    expect(script).toContain('"Z"');
+  });
+});
+
+function pngSize(path: string) {
+  const bytes = readFileSync(path);
+  expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+describe('service worker leaves the API on the network', () => {
+  it('denies /api navigation fallback and uses NetworkOnly', () => {
+    const config = read('vite.config.ts');
+    expect(config).toContain('navigateFallbackDenylist: [/^\\/api\\//, /^\\/_/, /\\/[^/?]+\\.[^/]+$/]');
+    expect(config).toContain("handler: 'NetworkOnly'");
+    expect(config).toContain('urlPattern: /^https?:\\/\\/[^/]+\\/api\\//');
+    expect(config).toContain("theme_color: '#10243a'");
+    expect(config).toContain("background_color: '#f4f7f8'");
+    expect(config).toContain("display: 'standalone'");
+    expect(config).toContain("start_url: '/'");
+    expect(config).toContain("scope: '/'");
+    expect(config).toContain("name: appName");
+    expect(config).toContain("short_name: appName");
+  });
 });
 
 describe('heavy modules stay off the initial graph', () => {
