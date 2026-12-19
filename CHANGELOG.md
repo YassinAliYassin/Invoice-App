@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Account signup and login with a salted password, plus password reset by email code.
+- Signed-in books are saved to the account database and restored on the next visit.
+- `www.ziminvoice.com` redirects to `ziminvoice.com` so the session and records stay on one address.
+
 - Optional https payment-link template, printed on unpaid invoices and included in share, email, and WhatsApp text.
 - Send reminders lists overdue unpaid invoices and dispatches WhatsApp or Email, then records when each invoice was last reminded.
 - Optional https AI endpoint that suggests invoice lines for review before they are added.

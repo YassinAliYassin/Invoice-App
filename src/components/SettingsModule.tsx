@@ -4,6 +4,7 @@ import { useBusiness } from '../context/BusinessContext';
 import { useNav } from '../context/NavContext';
 import { CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
+import { AccountPasswordCard } from './AccountPasswordCard';
 import { RatePanel } from './ui/RatePanel';
 import { Building2, Save, Mail, CheckCircle, Sliders, AlertCircle, Upload, Trash2, Palette, Image as ImageIcon, Send, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { isEmailConfigured } from '../utils/email-service';
@@ -363,6 +364,7 @@ export const SettingsModule: React.FC = () => {
 
         {settingsView === 'preferences' && (
         <>
+        <AccountPasswordCard />
         {/* Global default multipliers presets */}
         <div className="border-t border-slate-100 pt-5 flex flex-col gap-4">
           <span className="text-xs font-bold text-slate-800 uppercase tracking-widest font-mono flex items-center gap-1.5">

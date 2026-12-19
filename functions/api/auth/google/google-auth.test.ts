@@ -38,6 +38,9 @@ class MemoryD1 implements D1Database {
     const normalized = sql.replace(/\s+/g, ' ').trim();
     const bind = (...values: unknown[]): D1Prepared => {
       const execFirst = async <T>(): Promise<T | null> => {
+        if (normalized.startsWith('SELECT password_hash FROM users')) {
+          return null;
+        }
         if (normalized.startsWith('SELECT user_id FROM oauth_identities')) {
           if (!this.hasOauthTable) throw new Error('D1_ERROR: no such table: oauth_identities');
           const [provider, sub] = values as [string, string];
@@ -429,8 +432,9 @@ describe('GET /api/auth/google/callback and GET /api/auth/me', () => {
       id: db.users[0].id,
       email: 'newowner@harareco.co.zw',
       displayName: 'Tendai Moyo',
+      hasPassword: false,
     });
-    expect(meBody.providers).toEqual({ email: true, google: true });
+    expect(meBody.providers).toEqual({ email: true, google: true, password: true });
   });
 
   it('links an existing email-code user by verified lowercase email and preserves their user_id', async () => {
@@ -517,7 +521,7 @@ describe('GET /api/auth/google/callback and GET /api/auth/me', () => {
     expect(meRes.status).toBe(200);
     expect(await meRes.json()).toEqual({
       user: null,
-      providers: { email: true, google: false },
+      providers: { email: true, google: false, password: true },
     });
   });
 });

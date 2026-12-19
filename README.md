@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3001 and create an account on the sign-in screen. That account and its invoices live in this browser only until Firebase is configured.
+Open http://localhost:3001 and create an account on the sign-in screen. On the published site, the account and its books are saved on the server, so signing in again restores them. A local `npm run dev` session still keeps a browser-only account when the account service is not running.
 
 ```bash
 npm test          # unit tests
@@ -79,7 +79,7 @@ Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Pas
 
 ## What you can do in the app
 
-- Sign up and sign in with email and password. Google sign-in appears only when Firebase Auth is configured.
+- Sign up and sign in with email and password. An email code is still available, including for accounts that have not set a password yet. Google sign-in appears when Google is configured on the host.
 - Clients, products/services, quotations, and invoices, with tax and multiple currencies including USD, ZAR, and ZWL.
 - Record a payment up to the remaining balance. A paid invoice stays paid if you delete one receipt and the others still cover the total.
 - New invoices reduce stock for every product line in one step. Services are not stock-tracked.

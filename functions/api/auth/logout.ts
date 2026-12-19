@@ -10,5 +10,5 @@ export async function onRequestPost(context: { request: Request; env: AccountEnv
       await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     }
   }
-  return json({ ok: true }, 200, { 'Set-Cookie': clearSessionCookie() });
+  return json({ ok: true }, 200, { 'Set-Cookie': clearSessionCookie(request) });
 }
