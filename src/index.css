@@ -101,6 +101,130 @@ body:has(.app-shell),
   padding-bottom: calc(3rem + env(safe-area-inset-bottom));
 }
 
+.mobile-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  min-height: calc(64px + env(safe-area-inset-bottom));
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-top: 1px solid #e7edf1;
+  box-shadow: 0 -8px 24px rgba(16, 36, 58, 0.06);
+}
+
+.mobile-tab {
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: #718096;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mobile-tab.is-active {
+  color: #0e805d;
+}
+
+.mobile-create {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 4px;
+  border: 0;
+  border-radius: 18px;
+  background: #16a477;
+  color: white;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(22, 164, 119, 0.28);
+  cursor: pointer;
+}
+
+.more-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+}
+
+.more-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(16, 36, 58, 0.45);
+}
+
+.more-sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  max-height: min(72dvh, 620px);
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px 18px;
+  box-shadow: 0 -12px 34px rgba(16, 36, 58, 0.16);
+}
+
+.more-sheet-item {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: #f4f7f8;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.more-sheet-item.is-active {
+  background: #e9f8f2;
+  box-shadow: inset 0 0 0 1px #9bdcc5;
+}
+
+.more-sheet-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #fff;
+  color: #10243a;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: calc(10px + env(safe-area-inset-top)) 0 8px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid #d8f3e9;
+  background: #fff;
+  border-radius: 14px;
+}
+
+@media (min-width: 721px) {
+  .mobile-tabbar,
+  .more-sheet {
+    display: none;
+  }
+}
+
 .nav-drawer {
   padding-top: calc(25px + env(safe-area-inset-top));
   padding-bottom: calc(25px + env(safe-area-inset-bottom));
@@ -148,7 +272,39 @@ textarea {
   .app-main-frame {
     padding-left: calc(15px + env(safe-area-inset-left));
     padding-right: calc(15px + env(safe-area-inset-right));
-    padding-bottom: calc(2.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
+  }
+
+  .page-intro {
+    display: none;
+  }
+
+  .page-toolbar {
+    width: 100%;
+  }
+
+  .page-toolbar > button,
+  .page-toolbar > .btn-primary,
+  .page-toolbar > .btn-secondary {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  .composer-form {
+    border-radius: 16px;
+    padding: 16px !important;
+  }
+
+  .quick-create-sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .quick-create-card.card-modern {
+    margin-top: 0 !important;
+    max-width: none !important;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
   /* 16px stops iOS Safari from zooming the page when a field is focused. */
@@ -291,7 +447,10 @@ body {
 @media print {
   aside,
   header,
-  .no-print {
+  .no-print,
+  .mobile-tabbar,
+  .more-sheet,
+  .install-banner {
     display: none !important;
   }
   main {

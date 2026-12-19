@@ -144,15 +144,15 @@ export const ClientModule: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4 max-[720px]:border-0 max-[720px]:pb-0">
+        <div className="page-intro">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Clients Register</h2>
           <p className="text-xs text-slate-500">
             Manage customer accounts, contact details, and ledger profiles.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="page-toolbar flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={exportClientsCsv}
@@ -164,7 +164,7 @@ export const ClientModule: React.FC = () => {
           </button>
           <button
             onClick={() => (showForm ? closeForm() : openCreate())}
-            className={`px-4 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all duration-300 shadow-md cursor-pointer select-none active:scale-[0.98] ${
+            className={`max-[720px]:basis-full px-4 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all duration-300 shadow-md cursor-pointer select-none active:scale-[0.98] ${
               showForm
                 ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 shadow-rose-100/50'
                 : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-indigo-100 shadow-indigo-500/10'

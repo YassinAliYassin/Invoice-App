@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phone layout is a mobile app: bottom tabs, a create button, a More sheet, and home-screen shortcuts.
 - Account signup and login with a salted password, plus password reset by email code.
 - Signed-in books are saved to the account database and restored on the next visit.
 - `www.ziminvoice.com` redirects to `ziminvoice.com` so the session and records stay on one address.

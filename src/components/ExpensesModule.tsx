@@ -78,7 +78,7 @@ export const ExpensesModule: React.FC = () => {
   return (
     <div className="flex flex-col gap-4 pb-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-[#718096] max-w-xl m-0">
+        <p className="page-intro text-sm text-[#718096] max-w-xl m-0">
           Costs you record here are subtracted from income on the overview. They stay with this account.
         </p>
         <button type="button" className="btn-primary" onClick={() => (open ? setOpen(false) : openForm())}>

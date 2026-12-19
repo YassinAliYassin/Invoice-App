@@ -1,6 +1,6 @@
 # Invoicestack
 
-Invoicestack is a billing app for a small business. It covers invoices, quotations, clients, inventory, statements, and a simple dashboard. Data stays in the browser by default, so the public site works with no database and no API keys. Optional Firebase turns on multi-device sync. Optional EmailJS sends mail in one click; otherwise Send opens the user's own mail app.
+Invoicestack is a billing app for a small business. It covers invoices, quotations, clients, inventory, statements, and a simple dashboard. On a phone it opens as a full-screen app with a bottom tab bar. Data stays in the browser by default, so the public site works with no database and no API keys. Optional Firebase turns on multi-device sync. Optional EmailJS sends mail in one click; otherwise Send opens the user's own mail app.
 
 ## Run locally
 
@@ -84,6 +84,8 @@ Copy `.env.example` to `.env` for local builds. For cloud sync, enable Email/Pas
 - Record a payment up to the remaining balance. A paid invoice stays paid if you delete one receipt and the others still cover the total.
 - New invoices reduce stock for every product line in one step. Services are not stock-tracked.
 - Statements, CSV export, PDF preview, and payment reminders.
+- On a phone, Home, Invoices, Create, Customers, and More sit in a bottom tab bar. More opens quotations, expenses, statements, catalogue, payroll, reports, and settings.
+- Add ZimInvoice to the home screen from the browser. On iPhone that is Share → Add to Home Screen. Shortcuts can open a new invoice, the invoice list, or customers.
 - Press **C** (outside a text field) to open quick create.
 - Line discounts, a VAT on/off switch per document, and a VAT split when lines use different rates. The suggested VAT rate for a new business is 15%, which matches the common South Africa and Zimbabwe standard rate. Change it in Settings.
 - Client payment terms (due on issue, 7, 14, or 30 days) and an optional buyer VAT number.

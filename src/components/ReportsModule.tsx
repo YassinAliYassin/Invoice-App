@@ -28,7 +28,7 @@ export const ReportsModule: React.FC = () => {
   return (
     <div className="flex flex-col gap-6 pb-8">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-[#10243a]">Reports</h2>
+        <h2 className="page-intro text-2xl font-bold tracking-tight text-[#10243a]">Reports</h2>
         <p className="mt-1 text-sm text-[#718096]">
           Who still owes you, and the VAT on invoices issued this month. This is not a ZIMRA return.
         </p>
