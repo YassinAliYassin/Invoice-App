@@ -81,6 +81,21 @@ describe('service worker leaves the API on the network', () => {
     expect(config).toContain("scope: '/'");
     expect(config).toContain("name: appName");
     expect(config).toContain("short_name: appName");
+    expect(config).toContain("url: '/?create=invoice'");
+    expect(config).toContain("url: '/?tab=invoices'");
+    expect(config).toContain("url: '/?tab=clients'");
+  });
+});
+
+describe('phone layout is an app shell', () => {
+  it('uses a bottom tab bar and a more sheet instead of a hamburger drawer', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('<MobileTabBar');
+    expect(app).toContain('<MoreSheet');
+    expect(app).not.toContain('Open menu');
+    const css = read('src/index.css');
+    expect(css).toContain('.mobile-tabbar');
+    expect(css).toContain('.more-sheet');
   });
 });
 

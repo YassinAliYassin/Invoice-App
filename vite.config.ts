@@ -35,7 +35,29 @@ export default defineConfig(() => {
           display: 'standalone',
           start_url: '/',
           scope: '/',
+          id: '/',
           lang: 'en',
+          categories: ['business', 'finance', 'productivity'],
+          shortcuts: [
+            {
+              name: 'New invoice',
+              short_name: 'Invoice',
+              url: '/?create=invoice',
+              icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Invoices',
+              short_name: 'Invoices',
+              url: '/?tab=invoices',
+              icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Customers',
+              short_name: 'Customers',
+              url: '/?tab=clients',
+              icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             { src: '/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: '/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

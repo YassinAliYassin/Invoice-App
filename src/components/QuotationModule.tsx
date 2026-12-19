@@ -431,7 +431,7 @@ ${settings.businessPhone || ''}
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+        <div className="page-intro">
           <span className="badge bg-indigo-50 text-indigo-700 border border-indigo-100 mb-2">
             Sales pipeline
           </span>
@@ -443,7 +443,7 @@ ${settings.businessPhone || ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="page-toolbar flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={exportQuotationsCsv}
@@ -455,7 +455,7 @@ ${settings.businessPhone || ''}
           </button>
           <button
             onClick={() => (showAddForm ? resetForm() : openCreate())}
-            className={showAddForm ? 'btn-secondary !text-rose-600 !border-rose-200' : 'btn-primary'}
+            className={`${showAddForm ? 'btn-secondary !text-rose-600 !border-rose-200' : 'btn-primary'} max-[720px]:basis-full`}
           >
             {showAddForm ? (
               <>
@@ -522,7 +522,7 @@ ${settings.businessPhone || ''}
       {showAddForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-white border border-zinc-100 rounded-lg p-6 shadow-sm flex flex-col gap-4 max-w-4xl"
+          className="composer-form bg-white border border-zinc-100 rounded-lg p-6 shadow-sm flex flex-col gap-4 max-w-4xl"
         >
           <h3 className="text-sm font-bold text-zinc-800 uppercase tracking-wider mb-2">
             {editingId ? 'Edit Quotation' : 'New Quotation'}
@@ -626,8 +626,8 @@ ${settings.businessPhone || ''}
             </div>
 
             {lineItems.map((line, idx) => (
-              <div key={line.id} className="grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-12 sm:col-span-3 flex flex-col gap-1">
+              <div key={line.id} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
+                <div className="col-span-2 sm:col-span-3 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     From inventory
                   </span>
@@ -653,7 +653,7 @@ ${settings.businessPhone || ''}
                   </select>
                 </div>
 
-                <div className="col-span-6 sm:col-span-3 flex flex-col gap-1">
+                <div className="col-span-2 sm:col-span-3 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     Description *
                   </span>
@@ -669,7 +669,7 @@ ${settings.businessPhone || ''}
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     Qty *
                   </span>
@@ -688,7 +688,7 @@ ${settings.businessPhone || ''}
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-2 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-2 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     Price ({currency}) *
                   </span>
@@ -708,7 +708,7 @@ ${settings.businessPhone || ''}
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     Disc %
                   </span>
@@ -728,7 +728,7 @@ ${settings.businessPhone || ''}
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex flex-col gap-1">
+                <div className="col-span-1 sm:col-span-1 flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-zinc-400 font-mono uppercase">
                     VAT %
                   </span>
@@ -747,7 +747,7 @@ ${settings.businessPhone || ''}
                   />
                 </div>
 
-                <div className="col-span-3 sm:col-span-1 flex justify-center pb-2">
+                <div className="col-span-2 sm:col-span-1 flex justify-center pb-2">
                   <button
                     type="button"
                     onClick={() => removeLine(idx)}

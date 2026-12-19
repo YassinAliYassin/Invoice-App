@@ -177,7 +177,7 @@ export const SettingsModule: React.FC = () => {
       <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4 mb-6">
         <Building2 className="w-5 h-5 text-blue-600" />
         <div>
-          <h2 className="text-sm font-bold text-slate-800 uppercase tracking-widest font-mono">
+          <h2 className="page-intro text-sm font-bold text-slate-800 uppercase tracking-widest font-mono">
             {settingsView === 'profile' ? 'Business profile' : 'Settings'}
           </h2>
           <p className="text-xs text-slate-400 mt-1">

@@ -97,7 +97,7 @@ export const PayrollModule: React.FC = () => {
   return (
     <div className="flex flex-col gap-6 pb-8">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-[#10243a]">Payroll</h2>
+        <h2 className="page-intro text-2xl font-bold tracking-tight text-[#10243a]">Payroll</h2>
         <p className="mt-1 max-w-2xl text-sm text-[#718096]">{NOTICE}</p>
       </div>
 

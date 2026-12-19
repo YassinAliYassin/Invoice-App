@@ -56,12 +56,12 @@ export const QuickCreateModal: React.FC = () => {
   if (!openQuickCreate) return null;
 
   return (
-    <div className="safe-overlay fixed inset-0 z-[100] flex items-start justify-center">
+    <div className="safe-overlay quick-create-sheet fixed inset-0 z-[100] flex items-start justify-center">
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
         onClick={() => setOpenQuickCreate(false)}
       />
-      <div className="relative mt-[8vh] w-full max-w-lg card-modern p-2 shadow-2xl animate-scale-in overflow-hidden">
+      <div className="quick-create-card relative mt-[8vh] w-full max-w-lg card-modern p-2 shadow-2xl animate-scale-in overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center">
@@ -105,7 +105,7 @@ export const QuickCreateModal: React.FC = () => {
             );
           })}
         </div>
-        <div className="px-4 py-2.5 border-t border-slate-100 text-[10px] text-slate-400 font-medium">
+        <div className="px-4 py-2.5 border-t border-slate-100 text-[10px] text-slate-400 font-medium max-[720px]:hidden">
           Tip: press <kbd className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">C</kbd> anytime for quick create
         </div>
       </div>

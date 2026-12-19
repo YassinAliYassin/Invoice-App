@@ -3,6 +3,10 @@ import { BusinessProvider, useBusiness } from './context/BusinessContext';
 import { NavProvider, useNav, AppTab, DashboardPeriod, SettingsView } from './context/NavContext';
 import { AuthPage } from './components/AuthPage';
 import { QuickCreateModal } from './components/QuickCreateModal';
+import { MobileTabBar } from './components/MobileTabBar';
+import { MoreSheet } from './components/MoreSheet';
+import { InstallBanner } from './components/InstallBanner';
+import { readLaunchRequest } from './utils/launch';
 import {
   LayoutGrid,
   FileSpreadsheet,
@@ -12,7 +16,6 @@ import {
   Users,
   SlidersHorizontal,
   LogOut,
-  Menu,
   Loader2,
   AlertCircle,
   PieChart,
@@ -108,11 +111,12 @@ const PERIODS: { id: DashboardPeriod; label: string }[] = [
 ];
 
 const AppShell: React.FC = () => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const {
     activeTab,
     setActiveTab,
+    goTo,
     setOpenQuickCreate,
     period,
     setPeriod,
@@ -139,12 +143,20 @@ const AppShell: React.FC = () => {
       if (e.key === 'Escape') {
         setOpenQuickCreate(false);
         setAccountOpen(false);
-        setMobileMenuOpen(false);
+        setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [setOpenQuickCreate]);
+
+  useEffect(() => {
+    if (!user || loading) return;
+    const launch = readLaunchRequest(window.location.search);
+    if (!launch) return;
+    if (launch.tab) goTo(launch.tab, launch.intent ?? undefined);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [goTo, loading, user]);
 
   if (loading && !user) return <LoadingScreen />;
   if (!user) return <AuthPage />;
@@ -153,7 +165,13 @@ const AppShell: React.FC = () => {
   const openNav = (item: (typeof navigationItems)[number]) => {
     if (item.settingsView) setSettingsView(item.settingsView);
     setActiveTab(item.id);
-    setMobileMenuOpen(false);
+    setMoreOpen(false);
+    setAccountOpen(false);
+  };
+
+  const openTab = (tab: AppTab) => {
+    setActiveTab(tab);
+    setMoreOpen(false);
     setAccountOpen(false);
   };
 
@@ -188,17 +206,8 @@ const AppShell: React.FC = () => {
 
   return (
     <div className="app-shell flex bg-[#f4f7f8] text-[#172b3d] font-sans overflow-hidden selection:bg-[#d8f3e9] selection:text-[#10243a]">
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-[#10243a]/45 min-[721px]:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
-
       <aside
-        className={`nav-drawer fixed min-[721px]:relative inset-y-0 left-0 z-50 h-dvh max-h-dvh overflow-hidden w-[260px] min-[721px]:w-[248px] shrink-0 bg-[#10243a] text-[#d9e5ed] flex flex-col gap-7 transition-transform duration-200 min-[721px]:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0 shadow-[0_12px_34px_rgba(16,36,58,0.18)]' : '-translate-x-[105%] min-[721px]:translate-x-0'
-        }`}
+        className="nav-drawer hidden min-[721px]:flex relative inset-y-0 left-0 z-50 h-dvh max-h-dvh overflow-hidden w-[248px] shrink-0 bg-[#10243a] text-[#d9e5ed] flex-col gap-7"
       >
         <div className="flex items-center gap-[11px] px-2.5 text-white font-extrabold text-[20px] tracking-[-0.5px]">
           <div className="w-[34px] h-[34px] rounded-[11px] bg-[#16a477] grid place-items-center text-white font-black shrink-0">
@@ -266,19 +275,12 @@ const AppShell: React.FC = () => {
 
       <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden bg-[#f4f7f8]">
         <div className="app-main-frame max-w-[1400px] mx-auto">
-          <header className="app-topbar sticky top-0 z-20 bg-[#f4f7f8]/95 backdrop-blur-sm pb-[30px] max-[720px]:pb-[23px] flex justify-between items-center gap-3">
+          <InstallBanner />
+          <header className="app-topbar sticky top-0 z-20 bg-[#f4f7f8]/95 backdrop-blur-sm pb-[30px] max-[720px]:pb-[14px] flex justify-between items-center gap-3">
             <div className="flex items-center min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open menu"
-                className="hidden max-[720px]:inline-grid place-items-center w-11 h-11 border border-[#e7edf1] bg-white rounded-[9px] mr-[9px] text-[#10243a] cursor-pointer shrink-0"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
               <div className="min-w-0">
-                <div className="text-[#718096] text-xs mb-[5px] truncate">{todayLabel}</div>
-                <h1 className="text-[25px] max-[720px]:text-[21px] tracking-[-0.7px] m-0 text-[#10243a] font-bold truncate">
+                <div className="text-[#718096] text-xs mb-[5px] truncate max-[720px]:hidden">{todayLabel}</div>
+                <h1 className="text-[25px] max-[720px]:text-[22px] tracking-[-0.7px] m-0 text-[#10243a] font-bold truncate">
                   {title}
                 </h1>
               </div>
@@ -360,6 +362,32 @@ const AppShell: React.FC = () => {
         </div>
       </main>
 
+      <MoreSheet
+        open={moreOpen}
+        activeTab={activeTab}
+        settingsView={settingsView}
+        onClose={() => setMoreOpen(false)}
+        onSelect={(tab, view) => {
+          if (view) setSettingsView(view);
+          setActiveTab(tab);
+          setMoreOpen(false);
+          setAccountOpen(false);
+        }}
+      />
+      <MobileTabBar
+        activeTab={activeTab}
+        moreOpen={moreOpen}
+        onSelect={openTab}
+        onCreate={() => {
+          setMoreOpen(false);
+          setAccountOpen(false);
+          setOpenQuickCreate(true);
+        }}
+        onMore={() => {
+          setAccountOpen(false);
+          setMoreOpen((open) => !open);
+        }}
+      />
       <QuickCreateModal />
     </div>
   );

@@ -119,15 +119,15 @@ export const InventoryModule: React.FC = () => {
     <div className="flex flex-col gap-6">
       
       {/* Header banner */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4 max-[720px]:border-0 max-[720px]:pb-0">
+        <div className="page-intro">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Inventory & Stock Manager</h2>
           <p className="text-xs text-slate-500">Track raw hardware, products, service catalogs, stock refills, and threshold shortages.</p>
         </div>
 
         <button
           onClick={() => (showAddForm ? resetForm() : openCreate())}
-          className={`px-4 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all duration-300 shadow-md cursor-pointer select-none active:scale-[0.98] ${
+          className={`page-toolbar px-4 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all duration-300 shadow-md cursor-pointer select-none active:scale-[0.98] max-[720px]:w-full ${
             showAddForm
               ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 shadow-rose-100/50'
               : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-indigo-100 shadow-indigo-500/10'

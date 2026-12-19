@@ -42,7 +42,7 @@ export const StatementModule: React.FC = () => {
     <div className="flex flex-col gap-6 font-sans">
 
       {/* Header Info */}
-      <div className="border-b border-slate-100 pb-4">
+      <div className="page-intro border-b border-slate-100 pb-4">
         <h2 className="text-xl font-bold text-slate-900 tracking-tight">Client Statements & Ledgers</h2>
         <p className="text-xs text-slate-500">Review billing ledgers, summarize transaction credits, and generate printable statements for single clients.</p>
       </div>
