@@ -136,6 +136,44 @@ describe('hydrateCloudSession', () => {
     ]);
   });
 
+  it('uploads browser books when the signed-in account is still empty', async () => {
+    localStorage.setItem('clients_local_old', JSON.stringify([{ id: 'c1', name: 'Ada' }]));
+    const puts: unknown[] = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/auth/me') {
+        return new Response(
+          JSON.stringify({
+            user: { id: 'u-google-1', email: 'ada@ziminvoice.com', displayName: 'Ada' },
+            providers: { email: true, google: false, password: true },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/sync' && (!init || !init.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ payload: {}, updatedAt: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/sync' && init?.method === 'PUT') {
+        puts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ ok: true, updatedAt: 5 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    await hydrateCloudSession();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toMatchObject({ clients: [{ id: 'c1', name: 'Ada' }] });
+    expect(JSON.parse(localStorage.getItem('clients_u-google-1') || '[]')).toEqual([
+      { id: 'c1', name: 'Ada' },
+    ]);
+  });
+
   it('returns null gracefully when /api/auth/me returns SPA HTML instead of JSON', async () => {
     globalThis.fetch = vi.fn(async () => {
       return new Response('<!doctype html><html></html>', {
@@ -155,9 +193,9 @@ describe('AuthPage rendering', () => {
     expect(html).toContain('Continue with Google');
     expect(html).toContain('min-h-12');
     expect(html).toContain('>or<');
-    expect(html).toContain('Sign in with email code');
-    expect(html).toContain('Email me a code');
-    expect(html).toContain('Cloud sync');
+    expect(html).toContain('Sign up');
+    expect(html).toContain('Log in');
+    expect(html).toContain('Saved business records');
     expect(html).not.toContain('Running in local account mode');
     expect(html).not.toContain('Firebase Console');
     expect(html).not.toContain('Local mode');
@@ -169,7 +207,8 @@ describe('AuthPage rendering', () => {
     );
     expect(html).not.toContain('Continue with Google');
     expect(html).not.toContain('>or<');
-    expect(html).toContain('Sign in with email code');
+    expect(html).toContain('Log in');
+    expect(html).toContain('Forgot password?');
   });
 
   it('displays an inline error banner when redirected back with an auth error', () => {

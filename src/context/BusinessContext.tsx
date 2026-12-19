@@ -50,7 +50,8 @@ import {
   localSignOut,
   AuthSessionUser,
 } from '../utils/localAuth';
-import { hydrateCloudSession } from '../utils/account-sync';
+import { completeCloudSignIn, fetchAuthMe, hydrateCloudSession, syncSignedInBooks } from '../utils/account-sync';
+import { passwordProblem } from '../utils/password';
 import {
   addRepeatInterval,
   applyStockForNewInvoice,
@@ -203,7 +204,7 @@ function mapFirebaseAuthError(code: string, fallback: string): string {
     'auth/invalid-email': 'Please enter a valid email address.',
     'auth/operation-not-allowed':
       'Email/password sign-in is not enabled for this project. Enable it in Firebase Console → Authentication → Sign-in method.',
-    'auth/weak-password': 'Password is too weak. Use at least 6 characters.',
+    'auth/weak-password': 'Password is too weak. Use at least 8 characters, with a letter and a number.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/user-not-found': 'No account found with this email. Please sign up first.',
     'auth/wrong-password': 'Incorrect password. Please try again.',
@@ -228,6 +229,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   const [errorLog, setErrorLog] = useState<string | null>(null);
   /** When Firebase Auth is not set up, we force local accounts */
   const [forceLocalAuth, setForceLocalAuth] = useState(false);
+  const [accountBacked, setAccountBacked] = useState(false);
 
   const [clients, setClients] = useState<Client[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -317,36 +319,34 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }, 4000);
 
-    // Restore local session first (works even when Firebase Auth is broken).
-    // If none is stored locally, check for a Cloudflare session cookie (e.g.
-    // after returning from Google OAuth) before falling back to AuthPage or Firebase.
+    // Prefer the account cookie so a return visit restores the same user and books.
+    // A local session still opens the app when the account service is unreachable.
     const localSession = getLocalSession();
 
-    const finishLocal = (session: AuthSessionUser | null) => {
+    const finishLocal = (session: AuthSessionUser | null, backed = false) => {
       if (cancelled) return;
       if (session) {
         setForceLocalAuth(true);
+        setAccountBacked(backed);
         setUser(session);
       } else {
+        setAccountBacked(false);
         setUser(null);
         setLoading(false);
       }
       window.clearTimeout(safety);
     };
 
-    if (localSession) {
-      finishLocal(localSession);
-      return () => {
-        cancelled = true;
-        window.clearTimeout(safety);
-      };
-    }
-
     void (async () => {
       const cloudSession = await hydrateCloudSession();
       if (cancelled) return;
       if (cloudSession) {
-        finishLocal(cloudSession);
+        finishLocal(cloudSession, true);
+        return;
+      }
+      if (localSession) {
+        finishLocal(localSession, !localSession.uid.startsWith('local_'));
+        if (!localSession.uid.startsWith('local_')) void syncSignedInBooks();
         return;
       }
 
@@ -564,6 +564,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setPayments(localPayments as Payment[]);
     setSettings(localSettings as BusinessSettings);
     setLoading(false);
+    if (!uid.startsWith('local_')) void syncSignedInBooks();
   }, [user]);
 
   // Persist overdue status for cloud invoices (sent past due)
@@ -585,6 +586,28 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [user, loading, invoices, isCloudSyncEnabled]);
 
   // --- Auth functions ---
+  const readJson = async (response: Response) => {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    return (await response.json()) as {
+      error?: string;
+      user?: { id: string; email: string; displayName: string };
+    };
+  };
+
+  const finishCloudPasswordAuth = async (user: { id: string; email: string; displayName: string }) => {
+    await completeCloudSignIn(user);
+    setForceLocalAuth(true);
+    setAccountBacked(true);
+    setUser({
+      uid: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      emailVerified: true,
+    });
+    setLoading(false);
+  };
+
   const signUpWithEmail = async (
     email: string,
     password: string,
@@ -593,6 +616,29 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthLoading(true);
     setErrorLog(null);
     try {
+      const problem = passwordProblem(password);
+      if (problem) throw new Error(problem);
+      try {
+        const response = await fetch('/api/auth/signup', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim(), password, displayName: displayName.trim() }),
+        });
+        const body = await readJson(response);
+        if (body) {
+          if (response.status === 503) {
+            /* Password columns are not on this host yet. */
+          } else if (!response.ok || !body.user) {
+            throw new Error(body.error || 'Sign up failed.');
+          } else {
+            await finishCloudPasswordAuth(body.user);
+            return;
+          }
+        }
+      } catch (cloudErr) {
+        if (cloudErr instanceof Error && cloudErr.message !== 'Failed to fetch') throw cloudErr;
+      }
       if (await prepareCloud()) {
         try {
           const cred = await createUserWithEmailAndPassword(
@@ -612,6 +658,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       const session = await localSignUp(email, password, displayName);
+      setAccountBacked(false);
       setUser(session);
       setLoading(false);
     } catch (err: unknown) {
@@ -630,6 +677,38 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthLoading(true);
     setErrorLog(null);
     try {
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+        const body = await readJson(response);
+        if (body) {
+          if (response.ok && body.user) {
+            await finishCloudPasswordAuth(body.user);
+            return;
+          }
+          if (response.status !== 503 && response.status !== 404 && response.status !== 401) {
+            throw new Error(body.error || 'Login failed.');
+          }
+          if (response.status === 401) {
+            try {
+              const session = await localSignIn(email, password);
+              setForceLocalAuth(true);
+              setAccountBacked(false);
+              setUser(session);
+              setLoading(false);
+              return;
+            } catch {
+              throw new Error(body.error || 'Email or password is incorrect.');
+            }
+          }
+        }
+      } catch (cloudErr) {
+        if (cloudErr instanceof Error && cloudErr.message !== 'Failed to fetch') throw cloudErr;
+      }
       if (await prepareCloud()) {
         try {
           await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -653,6 +732,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       const session = await localSignIn(email, password);
+      setAccountBacked(false);
       setUser(session);
       setLoading(false);
     } catch (err: unknown) {
@@ -702,6 +782,18 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!email.trim()) {
         throw new Error('Please enter your email address.');
       }
+      const me = await fetchAuthMe();
+      if (me?.providers?.email) {
+        const response = await fetch('/api/auth/request-code', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const body = await readJson(response);
+        if (!response.ok) throw new Error(body?.error || 'The reset code could not be sent.');
+        return 'Check your email for a 6 digit code, then set a new password.';
+      }
       if (await prepareCloud()) {
         try {
           await sendPasswordResetEmail(auth, email.trim());
@@ -739,6 +831,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
         localSignOut();
         setUser(null);
       }
+      setAccountBacked(false);
       setClients([]);
       setInventory([]);
       setInvoices([]);
@@ -1343,7 +1436,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
             ? 'firestore'
             : 'local',
         cloudAuthAvailable: isCloudSyncEnabled && !!auth && !forceLocalAuth,
-        usingLocalAuth: forceLocalAuth || isLocalUser(user),
+        usingLocalAuth: !accountBacked && (forceLocalAuth || isLocalUser(user)),
         saveClient,
         removeClient,
         saveInventoryItem,

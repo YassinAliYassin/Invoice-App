@@ -3,6 +3,15 @@ import { sendMail } from '../../_lib/email';
 import { clientIp, json, type AccountEnv } from '../../_lib/http';
 
 export async function onRequestPost(context: { request: Request; env: AccountEnv }): Promise<Response> {
+  try {
+    return await sendSignInCode(context);
+  } catch (error) {
+    console.error(error);
+    return json({ error: 'The sign-in code could not be sent. Try again in a moment.' }, 500);
+  }
+}
+
+async function sendSignInCode(context: { request: Request; env: AccountEnv }): Promise<Response> {
   const { request, env } = context;
   if (!env.DB || !env.AUTH_CODE_PEPPER) {
     return json({ error: 'Email sign-in is not configured on this host yet.' }, 503);

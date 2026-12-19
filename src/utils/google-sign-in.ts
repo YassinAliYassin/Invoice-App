@@ -2,7 +2,7 @@
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   google_not_configured:
-    'Google sign-in is not available on this host yet. You can still sign in with an email code.',
+    'Google sign-in is not available on this host yet. You can still sign in with email and password.',
   google_cancelled: 'Google sign-in was cancelled. You can try again or use an email code.',
   google_failed: 'Google sign-in did not finish. Please try again or use an email code.',
   google_unverified:

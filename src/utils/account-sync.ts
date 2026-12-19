@@ -7,11 +7,36 @@ export type BooksSnapshot = Partial<Record<(typeof FIELDS)[number], unknown>>;
 export interface AuthProviders {
   email?: boolean;
   google?: boolean;
+  password?: boolean;
 }
 
 export interface AuthMeResponse {
-  user: { id: string; email: string; displayName: string } | null;
+  user: { id: string; email: string; displayName: string; hasPassword?: boolean } | null;
   providers?: AuthProviders;
+}
+
+function booksTimeKey(uid: string): string {
+  return `books_updated_at_${uid}`;
+}
+
+export function booksWeight(snapshot: BooksSnapshot): number {
+  let weight = 0;
+  for (const field of FIELDS) {
+    const value = snapshot[field];
+    if (Array.isArray(value)) weight += value.length;
+    else if (value && typeof value === 'object') weight += 1;
+  }
+  return weight;
+}
+
+export function readBooksUpdatedAt(uid: string): number {
+  const raw = localStorage.getItem(booksTimeKey(uid));
+  const value = raw ? Number(raw) : 0;
+  return Number.isFinite(value) ? value : 0;
+}
+
+export function markBooksUpdated(uid: string, at = Date.now()): void {
+  localStorage.setItem(booksTimeKey(uid), String(at));
 }
 
 export function snapshotLocalBooks(uid: string): BooksSnapshot {
@@ -28,36 +53,46 @@ export function snapshotLocalBooks(uid: string): BooksSnapshot {
   return snapshot;
 }
 
-export function writeLocalBooks(uid: string, payload: Record<string, unknown>) {
+export function writeLocalBooks(uid: string, payload: Record<string, unknown>, updatedAt = Date.now()) {
   suppressSync = true;
   try {
     for (const field of FIELDS) {
       if (payload[field] == null) continue;
       localStorage.setItem(`${field}_${uid}`, JSON.stringify(payload[field]));
     }
+    localStorage.setItem(booksTimeKey(uid), String(updatedAt));
   } finally {
     suppressSync = false;
   }
+}
+
+function snapshotForUid(uid: string): { uid: string; snapshot: BooksSnapshot } | null {
+  const snapshot = snapshotLocalBooks(uid);
+  return booksWeight(snapshot) > 0 ? { uid, snapshot } : null;
 }
 
 /** Pick the browser books to upload when an email account is still empty. */
 export function booksToMigrate(): { uid: string; snapshot: BooksSnapshot } | null {
   const current = getLocalSession();
   if (current) {
-    const snapshot = snapshotLocalBooks(current.uid);
-    if (Object.keys(snapshot).length) return { uid: current.uid, snapshot };
+    const own = snapshotForUid(current.uid);
+    if (own) return own;
   }
   let best: { uid: string; snapshot: BooksSnapshot } | null = null;
-  let bestCount = 0;
+  let bestWeight = 0;
+  const seen = new Set<string>();
   for (let index = 0; index < localStorage.length; index += 1) {
     const key = localStorage.key(index) || '';
-    if (!key.startsWith('invoices_')) continue;
-    const uid = key.slice('invoices_'.length);
+    const field = FIELDS.find((name) => key.startsWith(`${name}_`));
+    if (!field) continue;
+    const uid = key.slice(field.length + 1);
+    if (!uid || seen.has(uid)) continue;
+    seen.add(uid);
     const snapshot = snapshotLocalBooks(uid);
-    const count = Array.isArray(snapshot.invoices) ? snapshot.invoices.length : 0;
-    if (count > bestCount) {
+    const weight = booksWeight(snapshot);
+    if (weight > bestWeight) {
       best = { uid, snapshot };
-      bestCount = count;
+      bestWeight = weight;
     }
   }
   return best;
@@ -65,18 +100,26 @@ export function booksToMigrate(): { uid: string; snapshot: BooksSnapshot } | nul
 
 let suppressSync = false;
 let pushTimer = 0;
+let accountSessionReady = false;
 
 export function installAccountSync() {
   const original = localStorage.setItem.bind(localStorage);
   localStorage.setItem = (key: string, value: string) => {
     original(key, value);
     if (suppressSync) return;
-    if (!FIELDS.some((field) => key.startsWith(`${field}_`))) return;
+    const field = FIELDS.find((name) => key.startsWith(`${name}_`));
+    if (!field) return;
+    const uid = key.slice(field.length + 1);
+    if (uid) original(booksTimeKey(uid), String(Date.now()));
     window.clearTimeout(pushTimer);
     pushTimer = window.setTimeout(() => {
       void pushSignedInBooks();
     }, 800);
   };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void syncSignedInBooks();
+  });
 }
 
 export async function fetchAuthMe(): Promise<AuthMeResponse | null> {
@@ -96,33 +139,70 @@ export async function fetchAuthMe(): Promise<AuthMeResponse | null> {
   }
 }
 
-/** Restore a cookie-backed Cloudflare session (e.g. after Google OAuth redirect) and sync books. */
+async function readRemoteBooks(): Promise<{ payload: Record<string, unknown>; updatedAt: number } | null> {
+  const remote = await fetch('/api/sync', { credentials: 'same-origin' });
+  const contentType = remote.headers.get('content-type') || '';
+  if (!remote.ok || !contentType.includes('application/json')) return null;
+  const synced = (await remote.json()) as { payload?: Record<string, unknown>; updatedAt?: number };
+  return { payload: synced.payload || {}, updatedAt: synced.updatedAt || 0 };
+}
+
+async function uploadBooks(uid: string): Promise<boolean> {
+  const snapshot = snapshotLocalBooks(uid);
+  if (booksWeight(snapshot) === 0) return false;
+  const response = await fetch('/api/sync', {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(snapshot),
+  });
+  if (response.ok) markBooksUpdated(uid);
+  return response.ok;
+}
+
+/** Pull account books, or upload this browser's books when the account is still empty. */
+export async function syncSignedInBooks(prior?: { uid: string; snapshot: BooksSnapshot } | null): Promise<void> {
+  const me = await fetchAuthMe();
+  if (!me?.user?.id) return;
+  const uid = me.user.id;
+  const local = snapshotLocalBooks(uid);
+  const localWeight = booksWeight(local);
+  const localAt = readBooksUpdatedAt(uid);
+
+  try {
+    const remote = await readRemoteBooks();
+    if (!remote) return;
+    const remoteWeight = booksWeight(remote.payload);
+    if (remoteWeight === 0) {
+      if (localWeight > 0) {
+        await uploadBooks(uid);
+      } else if (prior && booksWeight(prior.snapshot) > 0) {
+        writeLocalBooks(uid, prior.snapshot);
+        await uploadBooks(uid);
+      }
+      return;
+    }
+    if (localWeight === 0 || remote.updatedAt >= localAt) {
+      writeLocalBooks(uid, remote.payload, remote.updatedAt || Date.now());
+      return;
+    }
+    await uploadBooks(uid);
+  } catch {
+    /* keep the browser copy if the account store is temporarily unreachable */
+  }
+}
+
+/** Restore a cookie-backed session and reconcile books with the account store. */
 export async function hydrateCloudSession(): Promise<AuthSessionUser | null> {
   const me = await fetchAuthMe();
-  if (!me?.user?.id) return null;
+  if (!me?.user?.id) {
+    accountSessionReady = false;
+    return null;
+  }
 
   const prior = booksToMigrate();
-  try {
-    const remote = await fetch('/api/sync', { credentials: 'same-origin' });
-    const contentType = remote.headers.get('content-type') || '';
-    if (remote.ok && contentType.includes('application/json')) {
-      const synced = (await remote.json()) as { payload?: Record<string, unknown> };
-      const payload = synced.payload;
-      if (payload && Object.keys(payload).length > 0) {
-        writeLocalBooks(me.user.id, payload);
-      } else if (prior && Object.keys(prior.snapshot).length > 0) {
-        writeLocalBooks(me.user.id, prior.snapshot);
-        await fetch('/api/sync', {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(prior.snapshot),
-        }).catch(() => undefined);
-      }
-    }
-  } catch {
-    /* keep the sign-in even if initial sync is temporarily unreachable */
-  }
+  await syncSignedInBooks(prior);
+  accountSessionReady = true;
 
   const session: AuthSessionUser = {
     uid: me.user.id,
@@ -136,13 +216,29 @@ export async function hydrateCloudSession(): Promise<AuthSessionUser | null> {
 
 export async function pushSignedInBooks(): Promise<void> {
   const session = getLocalSession();
-  if (!session) return;
+  if (!session || session.uid.startsWith('local_')) return;
   const body = await fetchAuthMe();
   if (!body?.user?.id || body.user.id !== session.uid) return;
-  await fetch('/api/sync', {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(snapshotLocalBooks(session.uid)),
+  accountSessionReady = true;
+  await uploadBooks(session.uid);
+}
+
+export function accountSyncIsReady(): boolean {
+  return accountSessionReady;
+}
+
+/** Finish a password, code, or reset response and keep any books already in this browser. */
+export async function completeCloudSignIn(user: {
+  id: string;
+  email: string;
+  displayName: string;
+}): Promise<void> {
+  const prior = booksToMigrate();
+  setLocalSession({
+    uid: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    emailVerified: true,
   });
+  await syncSignedInBooks(prior);
 }

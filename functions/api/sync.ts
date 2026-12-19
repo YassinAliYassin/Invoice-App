@@ -43,6 +43,13 @@ export async function onRequestPut(context: { request: Request; env: AccountEnv 
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return json({ error: 'The sync body must be an object of books.' }, 400);
   }
+  const incoming = payload as Record<string, unknown>;
+  const existing = await context.env.DB.prepare('SELECT payload FROM user_data WHERE user_id = ?')
+    .bind(id)
+    .first<{ payload: string }>();
+  if (existing?.payload && existing.payload !== '{}' && Object.keys(incoming).length === 0) {
+    return json({ error: 'Empty books were not saved over the records already on this account.' }, 409);
+  }
   const now = Date.now();
   await context.env.DB.prepare(
     `INSERT INTO user_data (user_id, payload, updated_at) VALUES (?, ?, ?)

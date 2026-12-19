@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
 import { isValidEmail } from '../utils/billing';
-import { booksToMigrate, fetchAuthMe, writeLocalBooks } from '../utils/account-sync';
+import { completeCloudSignIn, fetchAuthMe } from '../utils/account-sync';
 import {
   clearAuthErrorFromUrl,
   shouldShowGoogleButton,
 } from '../utils/google-sign-in';
-import { setLocalSession } from '../utils/localAuth';
+import { passwordProblem } from '../utils/password';
 import {
   Mail,
   Lock,
@@ -20,8 +20,6 @@ import {
   FileSpreadsheet,
   Shield,
   Cloud,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 
 type AuthMode = 'login' | 'signup' | 'reset';
@@ -36,16 +34,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   initialGoogleEnabled,
   initialError = '',
 }) => {
-  const {
-    signUpWithEmail,
-    loginWithEmail,
-    resetPassword,
-    authLoading,
-    cloudAuthAvailable,
-  } = useBusiness();
+  const { signUpWithEmail, loginWithEmail, resetPassword, authLoading } = useBusiness();
 
   const [mode, setMode] = useState<AuthMode>('login');
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,13 +44,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(initialError);
   const [success, setSuccess] = useState('');
-  const [codeEmail, setCodeEmail] = useState('');
-  const [codeName, setCodeName] = useState('');
-  const [codeValue, setCodeValue] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [codeValue, setCodeValue] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleProvider, setGoogleProvider] = useState<boolean | undefined>(initialGoogleEnabled);
+  const [showCodeForm, setShowCodeForm] = useState(false);
 
   useEffect(() => {
     const authError = clearAuthErrorFromUrl(window.location, window.history);
@@ -81,11 +71,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
-    setShowPasswordForm(true);
     setError('');
     setSuccess('');
     setPassword('');
     setConfirmPassword('');
+    setCodeSent(false);
+    setCodeValue('');
   };
 
   const handleGoogleRedirect = () => {
@@ -108,13 +99,44 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
     try {
       if (mode === 'reset') {
-        const msg = await resetPassword(trimmedEmail);
-        setSuccess(msg);
+        if (!codeSent) {
+          const msg = await resetPassword(trimmedEmail);
+          setSuccess(msg);
+          setCodeSent(true);
+          return;
+        }
+        const problem = passwordProblem(password);
+        if (problem) {
+          setError(problem);
+          return;
+        }
+        if (password !== confirmPassword) {
+          setError('Passwords do not match.');
+          return;
+        }
+        setCodeBusy(true);
+        const response = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: trimmedEmail, code: codeValue.trim(), password }),
+        });
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          user?: { id: string; email: string; displayName: string };
+        };
+        if (!response.ok || !body.user) {
+          setError(body.error || 'The password could not be reset.');
+          return;
+        }
+        await completeCloudSignIn(body.user);
+        window.location.reload();
         return;
       }
 
-      if (!password || password.length < 6) {
-        setError('Password must be at least 6 characters.');
+      const problem = passwordProblem(password);
+      if (problem) {
+        setError(problem);
         return;
       }
 
@@ -134,13 +156,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Something went wrong.';
       setError(msg);
+    } finally {
+      setCodeBusy(false);
     }
   };
 
   const requestEmailCode = async () => {
     setError('');
     setSuccess('');
-    if (!isValidEmail(codeEmail)) {
+    if (!isValidEmail(email)) {
       setError('Enter a valid email address.');
       return;
     }
@@ -150,20 +174,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ email: codeEmail.trim() }),
+        body: JSON.stringify({ email: email.trim() }),
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setError(
-          body.error ||
-            'Email sign-in is not available on this host yet. You can keep using this browser.'
-        );
+        setError(body.error || 'Email sign-in is not available on this host yet.');
         return;
       }
       setCodeSent(true);
       setSuccess('Check your email for a 6 digit code. It expires in 10 minutes.');
     } catch {
-      setError('Email sign-in is not available right now. You can keep working in this browser.');
+      setError('Email sign-in is not available right now.');
     } finally {
       setCodeBusy(false);
     }
@@ -173,59 +194,32 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setError('');
     setSuccess('');
     setCodeBusy(true);
-    const prior = booksToMigrate();
     try {
       const response = await fetch('/api/auth/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({
-          email: codeEmail.trim(),
+          email: email.trim(),
           code: codeValue.trim(),
-          displayName: codeName.trim(),
+          displayName: displayName.trim(),
         }),
       });
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
-        hasData?: boolean;
         user?: { id: string; email: string; displayName: string };
       };
       if (!response.ok || !body.user) {
         setError(body.error || 'That code could not be checked.');
         return;
       }
-      if (!body.hasData && prior && Object.keys(prior.snapshot).length) {
-        writeLocalBooks(body.user.id, prior.snapshot);
-        await fetch('/api/sync', {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(prior.snapshot),
-        });
-      } else if (body.hasData) {
-        const remote = await fetch('/api/sync', { credentials: 'same-origin' });
-        if (remote.ok) {
-          const synced = (await remote.json()) as { payload?: Record<string, unknown> };
-          if (synced.payload) writeLocalBooks(body.user.id, synced.payload);
-        }
-      }
-      setLocalSession({
-        uid: body.user.id,
-        email: body.user.email,
-        displayName: body.user.displayName,
-        emailVerified: true,
-      });
+      await completeCloudSignIn(body.user);
       window.location.reload();
     } catch {
-      setError('Email sign-in is not available right now. You can keep working in this browser.');
+      setError('Email sign-in is not available right now.');
     } finally {
       setCodeBusy(false);
     }
-  };
-
-  const handleEmailCodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void (codeSent ? verifyEmailCode() : requestEmailCode());
   };
 
   return (
@@ -265,15 +259,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             },
             {
               icon: Shield,
-              title: 'Simple, secure sign-in',
-              desc: showGoogle
-                ? 'Sign in with Google or a 6-digit email code'
-                : 'Sign in with a 6-digit email code',
+              title: 'Account sign-in',
+              desc: 'Email and password, with an email code if you need one',
             },
             {
               icon: Cloud,
-              title: 'Cloud sync',
-              desc: 'Your books sync across devices and stay ready offline',
+              title: 'Saved business records',
+              desc: 'Come back later and your books are still on the account',
             },
           ].map(({ icon: Icon, title, desc }) => (
             <div
@@ -292,7 +284,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         </div>
       </div>
 
-      {/* Right form panel */}
       <div className="flex-1 flex items-center justify-center p-5 sm:p-10 bg-[#f4f7f8]">
         <div className="w-full max-w-md animate-slide-up">
           <div className="lg:hidden flex items-center gap-2.5 mb-6">
@@ -312,10 +303,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <div className="card-modern p-6 sm:p-8 shadow-xl shadow-slate-900/5">
             <div className="mb-6">
               <h2 className="text-xl font-black text-[#10243a] tracking-tight">
-                Sign in to ZimInvoice
+                {mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset password' : 'Sign in to ZimInvoice'}
               </h2>
               <p className="text-sm text-[#718096] mt-1.5">
-                Access your invoices, customers, and synced books on any device.
+                Your invoices, customers, and books stay with this account when you come back.
               </p>
             </div>
 
@@ -339,7 +330,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
             )}
 
-            {showGoogle && (
+            {showGoogle && mode !== 'reset' && (
               <>
                 <button
                   type="button"
@@ -383,67 +374,73 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </>
             )}
 
-            <form onSubmit={handleEmailCodeSubmit} className="space-y-3">
-              <div>
-                <p className="text-xs font-bold text-[#10243a]">Sign in with email code</p>
-                <p className="mt-0.5 text-xs text-[#718096] leading-relaxed">
-                  We email a 6-digit code that expires in 10 minutes — no password needed.
-                </p>
+            {mode !== 'reset' && (
+              <div className="flex bg-[#eef3f6] rounded-lg p-1 mb-4">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                    mode === 'login' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#718096] hover:text-[#172b3d]'
+                  }`}
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                    mode === 'signup' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#718096] hover:text-[#172b3d]'
+                  }`}
+                >
+                  Sign up
+                </button>
               </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                    Name / Business
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <input
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Acme Trading Co."
+                      autoComplete="organization"
+                      className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div>
-                <label
-                  htmlFor="code-email"
-                  className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5"
-                >
-                  Email address
+                <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                  Email
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
                   <input
-                    id="code-email"
                     type="email"
-                    value={codeEmail}
-                    onChange={(event) => setCodeEmail(event.target.value)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
                     autoComplete="email"
                     required
-                    className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] text-[#172b3d] placeholder:text-[#98a6b0] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
+                    className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
                   />
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="code-name"
-                  className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5"
-                >
-                  Name / Business <span className="font-normal normal-case">(first time)</span>
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
-                  <input
-                    id="code-name"
-                    type="text"
-                    value={codeName}
-                    onChange={(event) => setCodeName(event.target.value)}
-                    placeholder="Acme Trading Co."
-                    autoComplete="name"
-                    className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] text-[#172b3d] placeholder:text-[#98a6b0] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
-                  />
-                </div>
-              </div>
-
-              {codeSent && (
+              {mode === 'reset' && codeSent && (
                 <div>
-                  <label
-                    htmlFor="code-value"
-                    className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5"
-                  >
+                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
                     6-digit code
                   </label>
                   <input
-                    id="code-value"
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     value={codeValue}
@@ -454,219 +451,151 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
               )}
 
+              {(mode !== 'reset' || codeSent) && (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                    {mode === 'reset' ? 'New password' : 'Password'}
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === 'login' ? 'Your password' : '8+ characters, letter and number'}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      required
+                      minLength={8}
+                      className="w-full min-h-11 pl-10 pr-11 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 grid place-items-center text-[#98a6b0] hover:text-[#172b3d] cursor-pointer"
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(mode === 'signup' || (mode === 'reset' && codeSent)) && (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                    Confirm password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repeat password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {mode === 'login' && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('reset')}
+                    className="text-xs font-semibold text-[#16a477] hover:text-[#0e805d] cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={codeBusy || googleBusy}
+                disabled={authLoading || codeBusy}
                 className="btn-primary w-full min-h-11 !py-3 !text-sm"
               >
-                {codeBusy ? (
+                {authLoading || codeBusy ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Please wait…
                   </>
                 ) : (
                   <>
-                    {codeSent ? 'Sign in with code' : 'Email me a code'}
+                    {mode === 'login' && 'Log in'}
+                    {mode === 'signup' && 'Create account'}
+                    {mode === 'reset' && (codeSent ? 'Save new password' : 'Email me a reset code')}
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
             </form>
 
-            <div className="mt-6 border-t border-[#e7edf1] pt-4">
+            {mode === 'reset' && (
               <button
                 type="button"
-                onClick={() => setShowPasswordForm((open) => !open)}
-                className="w-full min-h-11 flex items-center justify-between text-xs font-semibold text-[#718096] hover:text-[#10243a] transition-colors cursor-pointer"
-                aria-expanded={showPasswordForm}
+                onClick={() => switchMode('login')}
+                className="w-full mt-3 text-xs font-semibold text-[#718096] hover:text-[#10243a] cursor-pointer"
               >
-                <span>Use email &amp; password on this device</span>
-                {showPasswordForm ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
+                ← Back to log in
               </button>
+            )}
 
-              {showPasswordForm && (
-                <div className="mt-3 pt-3 border-t border-[#eef3f6]">
-                  {mode !== 'reset' && (
-                    <div className="flex bg-[#eef3f6] rounded-lg p-1 mb-4">
-                      <button
-                        type="button"
-                        onClick={() => switchMode('login')}
-                        className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                          mode === 'login'
-                            ? 'bg-white text-[#10243a] shadow-sm'
-                            : 'text-[#718096] hover:text-[#172b3d]'
-                        }`}
-                      >
-                        Log in
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('signup')}
-                        className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                          mode === 'signup'
-                            ? 'bg-white text-[#10243a] shadow-sm'
-                            : 'text-[#718096] hover:text-[#172b3d]'
-                        }`}
-                      >
-                        Sign up
-                      </button>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSubmit} className="space-y-3">
+            {mode !== 'reset' && (
+              <div className="mt-6 border-t border-[#e7edf1] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCodeForm((open) => !open)}
+                  className="w-full min-h-11 text-xs font-semibold text-[#718096] hover:text-[#10243a] cursor-pointer"
+                >
+                  {showCodeForm ? 'Hide email code sign-in' : 'Sign in with an email code instead'}
+                </button>
+                {showCodeForm && (
+                  <div className="mt-3 space-y-3">
+                    <p className="text-xs text-[#718096] leading-relaxed">
+                      We email a 6-digit code. Use this if you have not set a password yet.
+                    </p>
                     {mode === 'signup' && (
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
-                          Name / Business
-                        </label>
-                        <div className="relative">
-                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
-                          <input
-                            type="text"
-                            value={displayName}
-                            onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="Acme Trading Co."
-                            autoComplete="name"
-                            className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
-                          />
-                        </div>
-                      </div>
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(event) => setDisplayName(event.target.value)}
+                        placeholder="Name or business, first time"
+                        className="w-full min-h-11 px-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8]"
+                      />
                     )}
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
-                        Email
-                      </label>
-                      <div className="relative">
-                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@company.com"
-                          autoComplete="email"
-                          required
-                          className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
-                        />
-                      </div>
-                    </div>
-
-                    {mode !== 'reset' && (
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
-                          Password
-                        </label>
-                        <div className="relative">
-                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Min. 6 characters"
-                            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                            required
-                            minLength={6}
-                            className="w-full min-h-11 pl-10 pr-11 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 grid place-items-center text-[#98a6b0] hover:text-[#172b3d] cursor-pointer"
-                            tabIndex={-1}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          >
-                            {showPassword ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
+                    {codeSent && (
+                      <input
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        value={codeValue}
+                        onChange={(event) => setCodeValue(event.target.value)}
+                        placeholder="123456"
+                        className="w-full min-h-11 rounded-[9px] border border-[#dce4ea] bg-[#f4f7f8] px-3 py-2.5 text-sm font-mono tracking-widest"
+                      />
                     )}
-
-                    {mode === 'signup' && (
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
-                          Confirm password
-                        </label>
-                        <div className="relative">
-                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="Repeat password"
-                            autoComplete="new-password"
-                            required
-                            minLength={6}
-                            className="w-full min-h-11 pl-10 pr-3 py-2.5 text-sm border border-[#dce4ea] rounded-[9px] bg-[#f4f7f8] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#16a477]/15 focus:border-[#16a477] transition-all"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {mode === 'login' && cloudAuthAvailable && (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => switchMode('reset')}
-                          className="text-xs font-semibold text-[#16a477] hover:text-[#0e805d] cursor-pointer"
-                        >
-                          Forgot password?
-                        </button>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={authLoading}
-                      className="btn-secondary w-full min-h-11 !py-3 !text-sm"
-                    >
-                      {authLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Please wait…
-                        </>
-                      ) : (
-                        <>
-                          {mode === 'login' && 'Log in'}
-                          {mode === 'signup' && 'Create account'}
-                          {mode === 'reset' && 'Send reset link'}
-                          <ArrowRight className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  {mode === 'reset' && (
                     <button
                       type="button"
-                      onClick={() => switchMode('login')}
-                      className="w-full mt-3 text-xs font-semibold text-[#718096] hover:text-[#10243a] cursor-pointer"
+                      disabled={codeBusy || googleBusy}
+                      onClick={() => void (codeSent ? verifyEmailCode() : requestEmailCode())}
+                      className="btn-secondary w-full min-h-11 !py-3 !text-sm"
                     >
-                      ← Back to log in
+                      {codeBusy ? 'Please wait…' : codeSent ? 'Sign in with code' : 'Email me a code'}
                     </button>
-                  )}
-                </div>
-              )}
-            </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <p className="mt-4 text-[11px] text-center text-[#718096] leading-relaxed">
-              {showGoogle
-                ? 'Sign in with Google or an email code to sync your books across devices.'
-                : 'Sign in with an email code to sync your books across devices.'}{' '}
-              Your invoices also stay available offline in this browser.
+              Sign in on this account to save invoices, customers, and other business records. They stay
+              available when you come back, including on another device.
             </p>
           </div>
-
-          <p className="text-center text-[11px] text-[#718096] mt-5">
-            By continuing you agree to use ZimInvoice for legitimate business invoicing.
-          </p>
         </div>
       </div>
     </div>

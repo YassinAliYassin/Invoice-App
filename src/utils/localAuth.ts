@@ -4,6 +4,7 @@
  */
 
 import { isValidEmail } from './billing';
+import { hashPasswordRecord, legacySha256, passwordMatches, passwordProblem } from './password';
 
 export interface LocalUser {
   uid: string;
@@ -31,11 +32,12 @@ function normalizeEmail(email: string): string {
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  const data = new TextEncoder().encode(password);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return hashPasswordRecord(password);
+}
+
+async function passwordAccepted(password: string, stored: string): Promise<boolean> {
+  if (stored.startsWith('pbkdf2$')) return passwordMatches(password, stored);
+  return (await legacySha256(password)) === stored;
 }
 
 function loadUsers(): LocalUser[] {
@@ -92,9 +94,8 @@ export async function localSignUp(
   if (!isValidEmail(normalized)) {
     throw new Error('Please enter a valid email address.');
   }
-  if (password.length < 6) {
-    throw new Error('Password must be at least 6 characters.');
-  }
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
   if (!displayName.trim()) {
     throw new Error('Please enter your name or business name.');
   }
@@ -133,9 +134,17 @@ export async function localSignIn(
     throw new Error('No account found with this email. Please sign up first.');
   }
 
-  const passwordHash = await hashPassword(password);
-  if (passwordHash !== user.passwordHash) {
+  if (!(await passwordAccepted(password, user.passwordHash))) {
     throw new Error('Incorrect password. Please try again.');
+  }
+
+  if (!user.passwordHash.startsWith('pbkdf2$')) {
+    const users = loadUsers();
+    const match = users.find((row) => row.uid === user.uid);
+    if (match) {
+      match.passwordHash = await hashPasswordRecord(password);
+      saveUsers(users);
+    }
   }
 
   const session = toSessionUser(user);

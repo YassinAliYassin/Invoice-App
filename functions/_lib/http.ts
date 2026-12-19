@@ -45,21 +45,24 @@ export function readCookie(request: Request, name: string): string {
   return '';
 }
 
-export function sessionCookie(token: string, maxAge: number): string {
-  const secure = 'HttpOnly; Secure; SameSite=Lax; Path=/';
-  return `ziminvoice_session=${encodeURIComponent(token)}; ${secure}; Max-Age=${maxAge}`;
+function cookieFlags(request: Request | undefined, path: string): string {
+  const secure = !request || new URL(request.url).protocol === 'https:' ? 'Secure; ' : '';
+  return `HttpOnly; ${secure}SameSite=Lax; Path=${path}`;
 }
 
-export function clearSessionCookie(): string {
-  return 'ziminvoice_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+export function sessionCookie(token: string, maxAge: number, request?: Request): string {
+  return `ziminvoice_session=${encodeURIComponent(token)}; ${cookieFlags(request, '/')}; Max-Age=${maxAge}`;
+}
+
+export function clearSessionCookie(request?: Request): string {
+  return `ziminvoice_session=; ${cookieFlags(request, '/')}; Max-Age=0`;
 }
 
 /** Short-lived PKCE cookie. Path covers /api/auth/google/start and /callback. */
-export function googleOauthCookie(payload: string, maxAge = 600): string {
-  const flags = 'HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google';
-  return `ziminvoice_google_oauth=${encodeURIComponent(payload)}; ${flags}; Max-Age=${maxAge}`;
+export function googleOauthCookie(payload: string, maxAge = 600, request?: Request): string {
+  return `ziminvoice_google_oauth=${encodeURIComponent(payload)}; ${cookieFlags(request, '/api/auth/google')}; Max-Age=${maxAge}`;
 }
 
-export function clearGoogleOauthCookie(): string {
-  return 'ziminvoice_google_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google; Max-Age=0';
+export function clearGoogleOauthCookie(request?: Request): string {
+  return `ziminvoice_google_oauth=; ${cookieFlags(request, '/api/auth/google')}; Max-Age=0`;
 }

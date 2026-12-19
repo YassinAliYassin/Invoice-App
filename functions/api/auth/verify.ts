@@ -1,5 +1,6 @@
-import { codeStillValid, hashSecret, MAX_CODE_ATTEMPTS, SESSION_TTL_MS } from '../../../src/utils/otp';
-import { json, sessionCookie, type AccountEnv } from '../../_lib/http';
+import { codeStillValid, hashSecret, MAX_CODE_ATTEMPTS } from '../../../src/utils/otp';
+import { issueSession } from '../../_lib/accounts';
+import { json, type AccountEnv } from '../../_lib/http';
 
 interface CodeRow {
   id: string;
@@ -67,24 +68,5 @@ export async function onRequestPost(context: { request: Request; env: AccountEnv
     user = { id, email, display_name: displayName.slice(0, 80) };
   }
 
-  const token = crypto.randomUUID() + crypto.randomUUID();
-  const tokenHash = await hashSecret(env.AUTH_CODE_PEPPER, token);
-  await env.DB.prepare(
-    'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-  )
-    .bind(crypto.randomUUID(), user.id, tokenHash, now + SESSION_TTL_MS, now)
-    .run();
-
-  const data = await env.DB.prepare('SELECT payload FROM user_data WHERE user_id = ?')
-    .bind(user.id)
-    .first<{ payload: string }>();
-
-  return json(
-    {
-      user: { id: user.id, email: user.email, displayName: user.display_name },
-      hasData: Boolean(data?.payload && data.payload !== '{}'),
-    },
-    200,
-    { 'Set-Cookie': sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)) }
-  );
+  return issueSession(env, request, user, now);
 }

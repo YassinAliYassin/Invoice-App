@@ -45,7 +45,7 @@ No env vars are required for a working public site. Without the account service 
 This is optional until the database and secrets exist. The site keeps working offline without them. Do not commit real ids or keys.
 
 1. Create a D1 database named `ziminvoice` in the Cloudflare dashboard (or `npx wrangler d1 create ziminvoice`). Copy its id into `database_id` in `wrangler.toml`, replacing the placeholder `00000000-0000-0000-0000-000000000000`.
-2. Apply the migrations (`migrations/0001_accounts.sql` and `migrations/0002_oauth_identities.sql`):
+2. Apply the migrations (`migrations/0001_accounts.sql`, `migrations/0002_oauth_identities.sql`, and `migrations/0003_password_accounts.sql`):
 
 ```bash
 npx wrangler d1 migrations apply ziminvoice --remote
@@ -77,7 +77,7 @@ npx wrangler d1 migrations apply ziminvoice --remote
 3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Cloudflare Pages secrets (Production and Preview).
 4. When both secrets are set, `GET /api/auth/me` reports `providers.google: true` and "Continue with Google" signs users in through `/api/auth/google/start` and `/api/auth/google/callback`. Existing email-code accounts with the same verified lowercase email are linked automatically. When the secrets are omitted, `GET /api/auth/me` reports `providers.google: false` and the Google button hides automatically.
 
-4. Bind the D1 database to the Pages project as `DB` (the name in `wrangler.toml`). Pages Functions in `functions/` then serve `/api/auth/request-code`, `/api/auth/verify`, `/api/auth/google/start`, `/api/auth/google/callback`, `/api/auth/me`, `/api/auth/logout`, and `/api/sync`.
+4. Bind the D1 database to the Pages project as `DB` (the name in `wrangler.toml`). Pages Functions in `functions/` then serve `/api/auth/signup`, `/api/auth/login`, `/api/auth/reset-password`, `/api/auth/password`, `/api/auth/request-code`, `/api/auth/verify`, `/api/auth/google/start`, `/api/auth/google/callback`, `/api/auth/me`, `/api/auth/logout`, and `/api/sync`. Apply `0003_password_accounts.sql` before relying on password sign-in. Existing email-code accounts can sign in with a code and then set a password in Settings.
 5. Redeploy the Pages project. The first successful sign-in copies the books already in that browser into the empty account. Later edits sync back. If the account already has books, those replace the browser copy.
 
 Direct Upload of `dist/` does not upload the `functions/` directory. Email sign-in needs a Git or Wrangler deploy so the Functions are published with the site. Keep sending `_headers` and `_redirects` as their own form fields when using Direct Upload for the static files.

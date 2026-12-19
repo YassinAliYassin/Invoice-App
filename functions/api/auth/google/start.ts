@@ -25,6 +25,10 @@ export async function onRequestGet(context: { request: Request; env: AccountEnv 
     state,
     codeChallenge: challenge,
   });
-  const cookie = googleOauthCookie(encodeOauthPayload({ state, verifier }), GOOGLE_OAUTH_TTL_SECONDS);
+  const cookie = googleOauthCookie(
+    encodeOauthPayload({ state, verifier }),
+    GOOGLE_OAUTH_TTL_SECONDS,
+    context.request
+  );
   return redirectTo(location, [cookie]);
 }

@@ -119,7 +119,7 @@ const AppShell: React.FC = () => {
     settingsView,
     setSettingsView,
   } = useNav();
-  const { user, loading, logOutProcess, isSyncing, connectionMode, errorLog, clearError } = useBusiness();
+  const { user, loading, logOutProcess, isSyncing, usingLocalAuth, errorLog, clearError } = useBusiness();
   const todayLabel = new Date().toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
@@ -250,7 +250,7 @@ const AppShell: React.FC = () => {
             Keep your invoices, customers and everyday numbers organised in one place.
           </p>
           <p className="text-[10px] text-[#9fb2c1] mb-2">
-            {connectionMode === 'firestore' ? 'Cloud sync is on.' : 'Saved in this browser.'}
+            {usingLocalAuth ? 'Saved in this browser.' : 'Saved to your account.'}
             {isSyncing ? ' Syncing…' : ''}
           </p>
           <button

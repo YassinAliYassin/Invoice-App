@@ -55,7 +55,8 @@ async function exchangeCode(input: {
 export async function onRequestGet(context: { request: Request; env: AccountEnv }): Promise<Response> {
   const { request, env } = context;
   const url = new URL(request.url);
-  const fail = (code: string) => redirectTo(`${url.origin}/?auth_error=${code}`, [clearGoogleOauthCookie()]);
+  const fail = (code: string) =>
+    redirectTo(`${url.origin}/?auth_error=${code}`, [clearGoogleOauthCookie(request)]);
 
   const oauthError = url.searchParams.get('error');
   if (oauthError) {
@@ -102,7 +103,7 @@ export async function onRequestGet(context: { request: Request; env: AccountEnv 
     .run();
 
   return redirectTo(`${url.origin}/`, [
-    clearGoogleOauthCookie(),
-    sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)),
+    clearGoogleOauthCookie(request),
+    sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), request),
   ]);
 }
