@@ -98,9 +98,33 @@ export function booksToMigrate(): { uid: string; snapshot: BooksSnapshot } | nul
   return best;
 }
 
+export type SyncState = 'idle' | 'syncing' | 'synced' | 'error';
+
+export interface SyncStatus {
+  state: SyncState;
+  lastSyncedAt: number | null;
+  error: string | null;
+}
+
 let suppressSync = false;
 let pushTimer = 0;
 let accountSessionReady = false;
+let syncStatus: SyncStatus = { state: 'idle', lastSyncedAt: null, error: null };
+const syncListeners = new Set<() => void>();
+
+function setSyncStatus(next: SyncStatus) {
+  syncStatus = next;
+  syncListeners.forEach((listener) => listener());
+}
+
+export function getSyncStatus(): SyncStatus {
+  return syncStatus;
+}
+
+export function subscribeSyncStatus(listener: () => void): () => void {
+  syncListeners.add(listener);
+  return () => syncListeners.delete(listener);
+}
 
 export function installAccountSync() {
   const original = localStorage.setItem.bind(localStorage);
@@ -147,17 +171,49 @@ async function readRemoteBooks(): Promise<{ payload: Record<string, unknown>; up
   return { payload: synced.payload || {}, updatedAt: synced.updatedAt || 0 };
 }
 
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const body = (await response.json()) as { error?: string };
+      if (body?.error) return body.error;
+    }
+  } catch {
+    /* ignore non-JSON body */
+  }
+  if (response.status === 413) return 'Your books are too large to sync to the cloud account.';
+  if (response.status === 401) return 'Session expired. Sign in again to keep syncing.';
+  return `Cloud sync failed (HTTP ${response.status}). Changes remain saved in this browser.`;
+}
+
 async function uploadBooks(uid: string): Promise<boolean> {
   const snapshot = snapshotLocalBooks(uid);
   if (booksWeight(snapshot) === 0) return false;
-  const response = await fetch('/api/sync', {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(snapshot),
-  });
-  if (response.ok) markBooksUpdated(uid);
-  return response.ok;
+  setSyncStatus({ ...syncStatus, state: 'syncing', error: null });
+  try {
+    const response = await fetch('/api/sync', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(snapshot),
+    });
+    if (response.ok) {
+      const now = Date.now();
+      markBooksUpdated(uid, now);
+      setSyncStatus({ state: 'synced', lastSyncedAt: now, error: null });
+      return true;
+    }
+    const message = await readErrorMessage(response);
+    setSyncStatus({ ...syncStatus, state: 'error', error: message });
+    return false;
+  } catch {
+    setSyncStatus({
+      ...syncStatus,
+      state: 'error',
+      error: 'Unable to reach cloud sync right now. Changes remain saved in this browser.',
+    });
+    return false;
+  }
 }
 
 /** Pull account books, or upload this browser's books when the account is still empty. */
@@ -169,9 +225,17 @@ export async function syncSignedInBooks(prior?: { uid: string; snapshot: BooksSn
   const localWeight = booksWeight(local);
   const localAt = readBooksUpdatedAt(uid);
 
+  setSyncStatus({ ...syncStatus, state: 'syncing', error: null });
   try {
     const remote = await readRemoteBooks();
-    if (!remote) return;
+    if (!remote) {
+      setSyncStatus({
+        ...syncStatus,
+        state: 'error',
+        error: 'Cloud sync is temporarily unavailable. Changes remain saved in this browser.',
+      });
+      return;
+    }
     const remoteWeight = booksWeight(remote.payload);
     if (remoteWeight === 0) {
       if (localWeight > 0) {
@@ -179,16 +243,24 @@ export async function syncSignedInBooks(prior?: { uid: string; snapshot: BooksSn
       } else if (prior && booksWeight(prior.snapshot) > 0) {
         writeLocalBooks(uid, prior.snapshot);
         await uploadBooks(uid);
+      } else {
+        setSyncStatus({ state: 'synced', lastSyncedAt: Date.now(), error: null });
       }
       return;
     }
     if (localWeight === 0 || remote.updatedAt >= localAt) {
-      writeLocalBooks(uid, remote.payload, remote.updatedAt || Date.now());
+      const syncedAt = remote.updatedAt || Date.now();
+      writeLocalBooks(uid, remote.payload, syncedAt);
+      setSyncStatus({ state: 'synced', lastSyncedAt: syncedAt, error: null });
       return;
     }
     await uploadBooks(uid);
   } catch {
-    /* keep the browser copy if the account store is temporarily unreachable */
+    setSyncStatus({
+      ...syncStatus,
+      state: 'error',
+      error: 'Unable to reach cloud sync right now. Changes remain saved in this browser.',
+    });
   }
 }
 

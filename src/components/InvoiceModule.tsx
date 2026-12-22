@@ -9,6 +9,7 @@ import { RateHint } from './ui/RatePanel';
 import { Plus, Trash2, Search, FileText, Send, CreditCard, Eye, AlertCircle, RefreshCw, X, Check, Pencil, CheckCircle2, Loader2, Download, Copy, Bell, Sparkles } from 'lucide-react';
 import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import { ReminderPanel } from './ReminderPanel';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import {
   generatePaymentReminder,
   sendBusinessEmail,
@@ -49,7 +50,7 @@ export const InvoiceModule: React.FC = () => {
     payments,
     settings
   } = useBusiness();
-  const { intent, clearIntent } = useNav();
+  const { intent, clearIntent, selectedInvoiceId, clearSelectedInvoice } = useNav();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'paid' | 'overdue'>('all');
@@ -57,6 +58,7 @@ export const InvoiceModule: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedInvoiceForPreview, setSelectedInvoiceForPreview] = useState<Invoice | null>(null);
   const [showReminders, setShowReminders] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; number: string } | null>(null);
 
   // Form states
   const [clientId, setClientId] = useState('');
@@ -218,6 +220,13 @@ export const InvoiceModule: React.FC = () => {
     openCreate();
     clearIntent();
   }, [intent, clearIntent]);
+
+  useEffect(() => {
+    if (!selectedInvoiceId) return;
+    const match = invoices.find((inv) => inv.id === selectedInvoiceId);
+    if (match) setSelectedInvoiceForPreview(match);
+    clearSelectedInvoice();
+  }, [selectedInvoiceId, invoices, clearSelectedInvoice]);
 
   const openEdit = (inv: Invoice) => {
     if (inv.status === 'paid') {
@@ -405,7 +414,7 @@ export const InvoiceModule: React.FC = () => {
   };
 
   // Trigger Smart Reminder Draft
-  const handleDraftAiReminder = async (invoice: Invoice) => {
+  const handleDraftAiReminder = (invoice: Invoice) => {
     setAiReminderInvoice(invoice);
     setIsAiDrafting(true);
     setErrorLocal('');
@@ -417,28 +426,6 @@ export const InvoiceModule: React.FC = () => {
     const clientName = client?.name || invoice.clientName;
 
     try {
-      // Prefer server API when available; fall back to client-side draft
-      try {
-        const resp = await fetch('/api/generate-reminder', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            invoice,
-            client: client || { name: clientName },
-            businessName: settings.businessName,
-            businessEmail: settings.businessEmail,
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          setAiDraftSubject(data.subject);
-          setAiDraftBody(data.body);
-          return;
-        }
-      } catch {
-        /* static hosting or offline — use local generator */
-      }
-
       const draft = generatePaymentReminder({
         invoice,
         clientName,
@@ -977,9 +964,7 @@ export const InvoiceModule: React.FC = () => {
                       </button>
                     )}
                     <button
-                      onClick={() => {
-                        if (window.confirm(`Delete invoice ${i.invoiceNumber}?`)) removeInvoice(i.id);
-                      }}
+                      onClick={() => setPendingDelete({ id: i.id, number: i.invoiceNumber })}
                       className="min-h-11 min-w-11 grid place-items-center rounded text-slate-300 hover:text-red-500 hover:bg-red-50 cursor-pointer"
                       title="Delete Invoice"
                     >
@@ -1415,6 +1400,18 @@ export const InvoiceModule: React.FC = () => {
           businessProfile={settings}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete invoice"
+        message={`Delete invoice ${pendingDelete?.number || ''}? Any stocked product quantities from this invoice will be returned to your catalogue.`}
+        confirmLabel="Delete"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void removeInvoice(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
 
     </div>
   );

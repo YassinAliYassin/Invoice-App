@@ -1,42 +1,63 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useBusiness } from '../context/BusinessContext';
-import { Filter, Landmark, SlidersHorizontal } from 'lucide-react';
+import { Download, Filter, Landmark, SlidersHorizontal } from 'lucide-react';
 import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
-import { formatMoney } from '../utils/export';
+import { formatMoney } from '../utils/currencies';
+import { downloadCsv } from '../utils/export';
+import { localDateString } from '../utils/billing';
+import { buildClientStatement } from '../utils/statements';
+
+function shiftDays(daysAgo: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  return localDateString(date);
+}
 
 export const StatementModule: React.FC = () => {
-  const { clients, invoices, payments, settings } = useBusiness();
+  const { clients, invoices, payments, settings, convertCurrency } = useBusiness();
   const [selectedClientId, setSelectedClientId] = useState('');
-  const [startDate, setStartDate] = useState(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]); // 30 days ago
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(() => shiftDays(30));
+  const [endDate, setEndDate] = useState(() => localDateString());
   const [showStatementPrint, setShowStatementPrint] = useState(false);
   const currency = settings.defaultCurrency || 'USD';
 
   const applyRange = (days: number) => {
-    setEndDate(new Date().toISOString().split('T')[0]);
-    setStartDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    setEndDate(localDateString());
+    setStartDate(shiftDays(days));
   };
 
-  const selectedClient = clients.find(c => c.id === selectedClientId);
+  const selectedClient = clients.find((c) => c.id === selectedClientId);
 
-  // Filter invoices for client within range
-  const filteredClientInvoices = invoices.filter(inv => {
-    if (inv.clientId !== selectedClientId) return false;
-    const invDate = new Date(inv.issueDate);
-    return invDate >= new Date(startDate) && invDate <= new Date(endDate);
-  });
+  const statement = useMemo(
+    () =>
+      buildClientStatement({
+        clientId: selectedClientId,
+        invoices,
+        payments,
+        startDate,
+        endDate,
+        targetCurrency: currency,
+        convert: convertCurrency,
+      }),
+    [selectedClientId, invoices, payments, startDate, endDate, currency, convertCurrency]
+  );
 
-  // Filter payments for client within range
-  const clientPayIds = payments.filter(pay => {
-    if (pay.clientId !== selectedClientId) return false;
-    const payDate = new Date(pay.paymentDate);
-    return payDate >= new Date(startDate) && payDate <= new Date(endDate);
-  });
-
-  // Calculate stats
-  const totalBilled = filteredClientInvoices.reduce((sum, i) => sum + i.total, 0);
-  const totalCredited = clientPayIds.reduce((sum, p) => sum + p.amount, 0);
-  const balanceOutstanding = totalBilled - totalCredited;
+  const handleExportCsv = () => {
+    if (!selectedClient) return;
+    downloadCsv(
+      `statement-${selectedClient.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${startDate}-to-${endDate}.csv`,
+      ['Date', 'Type', 'Reference', 'Description', 'Currency', 'Debit', 'Credit'],
+      statement.ledger.map((entry) => [
+        entry.date,
+        entry.kind,
+        entry.reference,
+        entry.description,
+        entry.currency,
+        entry.debit || '',
+        entry.credit || '',
+      ])
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6 font-sans">
@@ -48,7 +69,7 @@ export const StatementModule: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
+
         {/* Step 1: Select Client & Filter range Panel */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm h-fit flex flex-col gap-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
@@ -66,7 +87,7 @@ export const StatementModule: React.FC = () => {
                 className="border border-slate-200 p-2.5 rounded-lg text-xs outline-none bg-slate-50 hover:bg-white focus:bg-white focus:border-blue-500 transition-all cursor-pointer"
               >
                 <option value="">-- Choose Account --</option>
-                {clients.map(c => (
+                {clients.map((c) => (
                   <option key={c.id} value={c.id}>{c.name} {c.company ? `(${c.company})` : ''}</option>
                 ))}
               </select>
@@ -109,13 +130,25 @@ export const StatementModule: React.FC = () => {
           </div>
 
           {selectedClientId && (
-            <button
-              onClick={() => setShowStatementPrint(true)}
-              className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-white" />
-              Customize Print Template
-            </button>
+            <div className="flex flex-col gap-2 mt-2">
+              <button
+                type="button"
+                onClick={() => setShowStatementPrint(true)}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-white" />
+                Customize Print Template
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={statement.ledger.length === 0}
+                className="border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-bold py-2 px-4 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Download CSV
+              </button>
+            </div>
           )}
         </div>
 
@@ -134,7 +167,10 @@ export const StatementModule: React.FC = () => {
                 <div>
                   <span className="text-[9px] font-bold text-blue-700 bg-blue-50 p-1 px-2.5 rounded-full uppercase font-mono border border-blue-100">Statement for:</span>
                   <h3 className="text-lg font-bold text-slate-800 leading-snug mt-2">{selectedClient?.name}</h3>
-                  <p className="text-xs text-slate-500">{selectedClient?.email} &bull; {selectedClient?.company}</p>
+                  <p className="text-xs text-slate-500">
+                    {selectedClient?.email}
+                    {selectedClient?.company ? ` • ${selectedClient.company}` : ''}
+                  </p>
                 </div>
                 <div className="text-xs font-mono text-slate-400 bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-right">
                   <span className="font-semibold text-slate-500 font-sans">Statement range:</span>
@@ -145,58 +181,67 @@ export const StatementModule: React.FC = () => {
               {/* Dynamic Totals */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
-                  <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Total Billed Amt</span>
-                  <p className="text-lg font-bold text-slate-800 mt-1">{formatMoney(totalBilled, currency)}</p>
+                  <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Total Billed ({currency})</span>
+                  <p className="text-lg font-bold text-slate-800 mt-1 tabular-nums">{formatMoney(statement.totalBilled, currency)}</p>
                 </div>
 
                 <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
-                  <span className="text-[9px] font-mono uppercase font-bold text-emerald-500 tracking-wider font-sans">Total Credits Received</span>
-                  <p className="text-lg font-bold text-emerald-600 mt-1">{formatMoney(totalCredited, currency)}</p>
+                  <span className="text-[9px] font-mono uppercase font-bold text-emerald-500 tracking-wider font-sans">Credits Received ({currency})</span>
+                  <p className="text-lg font-bold text-emerald-600 mt-1 tabular-nums">{formatMoney(statement.totalCredited, currency)}</p>
                 </div>
 
                 <div className="bg-slate-50 border border-slate-100 p-3.5 rounded-lg text-center font-sans">
-                  <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Arrears Balance</span>
-                  <p className={`text-lg font-bold mt-1 ${balanceOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                    {formatMoney(balanceOutstanding, currency)}
+                  <span className="text-[9px] font-mono uppercase font-bold text-slate-400 tracking-wider">Arrears Balance ({currency})</span>
+                  <p className={`text-lg font-bold mt-1 tabular-nums ${statement.balanceOutstanding > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                    {formatMoney(statement.balanceOutstanding, currency)}
                   </p>
                 </div>
               </div>
 
+              {statement.mixedCurrencies && (
+                <p className="text-[11px] text-slate-500 m-0">
+                  Summary totals are converted into {currency} using your active reference or manual rates. Individual rows keep their original currency. Draft invoices are excluded.
+                </p>
+              )}
+
+              {statement.unconverted.length > 0 && (
+                <p className="text-[11px] text-[#9a6a08] bg-[#fff5df] border border-[#f2e2b8] rounded-lg px-3 py-2 m-0">
+                  {statement.unconverted.join(', ')} has no exchange rate, so those entries are left out of the converted summary totals. Add a manual rate in Settings.
+                </p>
+              )}
+
               {/* Transaction Tables */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest font-mono mb-3">Reconciled Statements Table</h4>
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <div className="border border-slate-200 rounded-lg overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-600 border-collapse font-sans">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[10px] text-slate-400 font-mono">
                         <th className="py-2.5 px-3">Date</th>
                         <th className="py-2.5 px-3">Transaction details</th>
-                        <th className="py-2.5 px-3 text-right">Debit ($)</th>
-                        <th className="py-2.5 px-3 text-right">Credit / Paid ($)</th>
+                        <th className="py-2.5 px-3 text-right">Debit</th>
+                        <th className="py-2.5 px-3 text-right">Credit / Paid</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-mono">
-                      {filteredClientInvoices.map(inv => (
-                        <tr key={inv.id} className="hover:bg-slate-50/20">
-                          <td className="py-2.5 px-3">{inv.issueDate}</td>
-                          <td className="py-2.5 px-3 font-sans text-slate-700">Corporate Invoice Generated ({inv.invoiceNumber})</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-800">{formatMoney(inv.total, inv.currency || currency)}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-400">-</td>
+                      {statement.ledger.map((entry) => (
+                        <tr key={entry.id} className="hover:bg-slate-50/40">
+                          <td className="py-2.5 px-3 whitespace-nowrap">{entry.date}</td>
+                          <td className={`py-2.5 px-3 font-sans ${entry.kind === 'payment' ? 'text-emerald-600' : 'text-slate-700'}`}>
+                            {entry.description}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-800 whitespace-nowrap tabular-nums">
+                            {entry.kind === 'invoice' ? formatMoney(entry.debit, entry.currency) : '-'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600 whitespace-nowrap tabular-nums">
+                            {entry.kind === 'payment' ? `(${formatMoney(entry.credit, entry.currency)})` : '-'}
+                          </td>
                         </tr>
                       ))}
 
-                      {clientPayIds.map(p => (
-                        <tr key={p.id} className="hover:bg-slate-50/20">
-                          <td className="py-2.5 px-3">{p.paymentDate}</td>
-                          <td className="py-2.5 px-3 font-sans text-emerald-600">Reconciled Payment via {p.paymentMethod}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-400">-</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-emerald-600">({formatMoney(p.amount, currency)})</td>
-                        </tr>
-                      ))}
-
-                      {filteredClientInvoices.length === 0 && clientPayIds.length === 0 && (
+                      {statement.ledger.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="py-8 text-center text-slate-400 font-sans">No transactions recorded for this client within range.</td>
+                          <td colSpan={4} className="py-8 text-center text-slate-400 font-sans">No issued invoices or payments recorded for this client within range.</td>
                         </tr>
                       )}
                     </tbody>
@@ -216,10 +261,10 @@ export const StatementModule: React.FC = () => {
           type="statement"
           statementData={{
             client: selectedClient,
-            invoices: filteredClientInvoices,
-            payments: clientPayIds,
+            invoices: statement.invoices,
+            payments: statement.payments,
             startDate,
-            endDate
+            endDate,
           }}
           onClose={() => setShowStatementPrint(false)}
           businessProfile={settings}

@@ -54,7 +54,7 @@ import { completeCloudSignIn, fetchAuthMe, hydrateCloudSession, syncSignedInBook
 import { passwordProblem } from '../utils/password';
 import {
   addRepeatInterval,
-  applyStockForNewInvoice,
+  applyStockDeltaForInvoice,
   computeDocumentTotals,
   daysBetweenDates,
   dueDateFromTerms,
@@ -985,32 +985,27 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
     if (remembered) entireInvoice.lastReminderAt = remembered;
     else delete entireInvoice.lastReminderAt;
 
-    // New invoices deduct stock once for every line. Editing does not deduct again.
-    if (existingIndex === -1) {
-      const nextInventory = applyStockForNewInvoice(
-        inventory,
-        entireInvoice.items,
-        timestamp
-      );
-      const changed = nextInventory.some(
-        (item, index) => item.quantity !== inventory[index]?.quantity
-      );
-      if (changed) {
-        if ((await prepareCloud()) && user && !isLocalUser(user)) {
-          await Promise.all(
-            nextInventory.map(async (item) => {
-              const previous = inventory.find((row) => row.id === item.id);
-              if (!previous || previous.quantity === item.quantity) return;
-              await updateDoc(doc(db, 'inventory', item.id), {
-                quantity: item.quantity,
-                updatedAt: item.updatedAt,
-              });
-            })
-          );
-        } else {
-          setInventory(nextInventory);
-          setLocalStorageItem(`inventory_${uid}`, nextInventory);
-        }
+    const nextInventory = applyStockDeltaForInvoice(
+      inventory,
+      previous?.items || [],
+      entireInvoice.items,
+      timestamp
+    );
+    if (nextInventory !== inventory) {
+      if ((await prepareCloud()) && user && !isLocalUser(user)) {
+        await Promise.all(
+          nextInventory.map(async (item) => {
+            const oldItem = inventory.find((row) => row.id === item.id);
+            if (!oldItem || oldItem.quantity === item.quantity) return;
+            await updateDoc(doc(db, 'inventory', item.id), {
+              quantity: item.quantity,
+              updatedAt: item.updatedAt,
+            });
+          })
+        );
+      } else {
+        setInventory(nextInventory);
+        setLocalStorageItem(`inventory_${uid}`, nextInventory);
       }
     }
 
@@ -1031,6 +1026,30 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const removeInvoice = async (id: string) => {
     const uid = user?.uid || 'local-user';
+    const existing = invoices.find((i) => i.id === id);
+    const timestamp = new Date().toISOString();
+
+    if (existing) {
+      const nextInventory = applyStockDeltaForInvoice(inventory, existing.items, [], timestamp);
+      if (nextInventory !== inventory) {
+        if ((await prepareCloud()) && user && !isLocalUser(user)) {
+          await Promise.all(
+            nextInventory.map(async (item) => {
+              const oldItem = inventory.find((row) => row.id === item.id);
+              if (!oldItem || oldItem.quantity === item.quantity) return;
+              await updateDoc(doc(db, 'inventory', item.id), {
+                quantity: item.quantity,
+                updatedAt: item.updatedAt,
+              });
+            })
+          );
+        } else {
+          setInventory(nextInventory);
+          setLocalStorageItem(`inventory_${uid}`, nextInventory);
+        }
+      }
+    }
+
     if ((await prepareCloud()) && user && !isLocalUser(user)) {
       try {
         await deleteDoc(doc(db, 'invoices', id));

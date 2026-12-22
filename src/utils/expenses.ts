@@ -117,3 +117,44 @@ export function createExpense(input: {
     createdAt: (input.now || new Date()).toISOString(),
   };
 }
+
+export interface ExpenseSummary {
+  total: number;
+  byCategory: { category: string; total: number; count: number }[];
+  unconverted: string[];
+}
+
+export function summarizeExpenses(
+  expenses: Expense[],
+  targetCurrency: string,
+  convert: (amount: number, from: string, to: string) => number | null
+): ExpenseSummary {
+  const target = (targetCurrency || 'USD').trim().toUpperCase() || 'USD';
+  const totals = new Map<string, { total: number; count: number }>();
+  const unconverted = new Set<string>();
+  let grandTotal = 0;
+
+  for (const expense of expenses) {
+    const code = (expense.currency || target).trim().toUpperCase() || target;
+    const converted = code === target ? expense.amount : convert(expense.amount, code, target);
+    if (converted === null) {
+      unconverted.add(code);
+      continue;
+    }
+    grandTotal += converted;
+    const prev = totals.get(expense.category) || { total: 0, count: 0 };
+    totals.set(expense.category, { total: prev.total + converted, count: prev.count + 1 });
+  }
+
+  return {
+    total: Math.round(grandTotal * 100) / 100,
+    byCategory: [...totals.entries()]
+      .map(([category, info]) => ({
+        category,
+        total: Math.round(info.total * 100) / 100,
+        count: info.count,
+      }))
+      .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category)),
+    unconverted: [...unconverted].sort(),
+  };
+}

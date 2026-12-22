@@ -35,6 +35,7 @@ import {
 import { LazyDocumentTemplates as DocumentTemplates } from './LazyDocumentTemplates';
 import { downloadCsv } from '../utils/export';
 import { sendBusinessEmail, isEmailConfigured } from '../utils/email-service';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 export const QuotationModule: React.FC = () => {
   const {
@@ -58,6 +59,7 @@ export const QuotationModule: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedQuoteForPreview, setSelectedQuoteForPreview] =
     useState<Quotation | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; number: string } | null>(null);
 
   const [clientId, setClientId] = useState('');
   const [quoteNumber, setQuoteNumber] = useState(
@@ -884,15 +886,7 @@ ${settings.businessPhone || ''}
                     </button>
                   )}
                   <button
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete quotation ${q.quotationNumber}?`
-                        )
-                      ) {
-                        removeQuotation(q.id);
-                      }
-                    }}
+                    onClick={() => setPendingDelete({ id: q.id, number: q.quotationNumber })}
                     className="p-1 rounded text-slate-300 hover:text-red-500 hover:bg-red-50 cursor-pointer"
                     title="Delete quotation"
                   >
@@ -1070,6 +1064,18 @@ ${settings.businessPhone || ''}
           businessProfile={settings}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete quotation"
+        message={`Delete quotation ${pendingDelete?.number || ''}? This cannot be undone.`}
+        confirmLabel="Delete"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void removeQuotation(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

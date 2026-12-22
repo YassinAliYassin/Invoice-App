@@ -53,7 +53,7 @@ export const AnalyticsModule: React.FC = () => {
     user,
     convertCurrency,
   } = useBusiness();
-  const { goTo, period, setPeriod, setSettingsView } = useNav();
+  const { goTo, openInvoice, period, setPeriod, setSettingsView } = useNav();
   const expenses = useExpenses(user?.uid || 'local-user');
   const [adviceSummary, setAdviceSummary] = useState('');
   const [adviceBullets, setAdviceBullets] = useState<string[]>([]);
@@ -100,40 +100,12 @@ export const AnalyticsModule: React.FC = () => {
     (item) => (item.type || 'product') !== 'service' && item.quantity <= item.minStockLevel
   );
 
-  const handleGetAdvice = async () => {
+  const handleGetAdvice = () => {
     setLoadingAdvice(true);
     setErrorLocal('');
     setAdviceSummary('');
     setAdviceBullets([]);
     try {
-      try {
-        const resp = await fetch('/api/financial-advice', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            stats: {
-              totalRevenue: totals.income,
-              totalPaid: totals.income - totals.outstanding,
-              totalOutstanding: totals.outstanding,
-            },
-            invoicesCount: invoices.length,
-            clientsCount: clients.length,
-            lowStockItems: lowStockItems.map((item) => ({
-              name: item.name,
-              quantity: item.quantity,
-              minStockLevel: item.minStockLevel,
-            })),
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          setAdviceSummary(data.summary);
-          setAdviceBullets(data.recommendations || []);
-          return;
-        }
-      } catch {
-        /* offline */
-      }
       const local = generateFinancialAdvice({
         totalRevenue: totals.income,
         totalPaid: Math.max(0, totals.income - totals.outstanding),
@@ -408,7 +380,15 @@ export const AnalyticsModule: React.FC = () => {
                   const status = displayStatus(invoice, today);
                   return (
                     <tr key={invoice.id}>
-                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] font-bold text-[#10243a]">{invoice.invoiceNumber}</td>
+                      <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] font-bold text-[#10243a]">
+                        <button
+                          type="button"
+                          onClick={() => openInvoice(invoice.id)}
+                          className="bg-transparent border-0 p-0 font-bold text-[#0e805d] hover:underline cursor-pointer"
+                        >
+                          {invoice.invoiceNumber}
+                        </button>
+                      </td>
                       <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567]">{invoice.clientName}</td>
                       <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567] tabular-nums">{formatPrettyDate(invoice.issueDate)}</td>
                       <td className="text-[11px] px-[9px] py-3.5 border-b border-[#f0f3f5] text-[#435567] tabular-nums">{formatPrettyDate(invoice.dueDate)}</td>
@@ -456,11 +436,17 @@ export const AnalyticsModule: React.FC = () => {
                 {adviceBullets.map((bullet, index) => (
                   <li key={index} className="text-sm text-[#435567] leading-relaxed flex gap-2">
                     <span className="text-[#0e805d] font-bold shrink-0">{index + 1}.</span>
-                    <span
-                      dangerouslySetInnerHTML={{
-                        __html: bullet.replace(/\*\*(.*?)\*\*/g, '<strong class="text-[#10243a]">$1</strong>'),
-                      }}
-                    />
+                    <span>
+                      {bullet.split(/\*\*(.*?)\*\*/g).map((part, partIndex) =>
+                        partIndex % 2 === 1 ? (
+                          <strong key={partIndex} className="text-[#10243a]">
+                            {part}
+                          </strong>
+                        ) : (
+                          <React.Fragment key={partIndex}>{part}</React.Fragment>
+                        )
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>

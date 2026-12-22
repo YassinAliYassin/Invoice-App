@@ -1,6 +1,6 @@
-# Invoicestack
+# ZimInvoice
 
-Invoicestack is a billing app for a small business. It covers invoices, quotations, clients, inventory, statements, and a simple dashboard. On a phone it opens as a full-screen app with a bottom tab bar. Data stays in the browser by default, so the public site works with no database and no API keys. Optional Firebase turns on multi-device sync. Optional EmailJS sends mail in one click; otherwise Send opens the user's own mail app.
+ZimInvoice is a billing app for a small business. It covers invoices, quotations, clients, expenses, inventory, statements, payroll estimates, reports, and a simple dashboard. On a phone it opens as a full-screen app with a bottom tab bar. Data stays in the browser by default, so the public site works with no database and no API keys. Optional Cloudflare D1 accounts or Firebase turn on multi-device sync. Optional EmailJS sends mail in one click; otherwise Send opens the user's own mail app.
 
 ## Run locally
 

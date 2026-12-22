@@ -5,6 +5,7 @@ import { useNav } from '../context/NavContext';
 import { Client } from '../types';
 import { validateClientFields } from '../utils/billing';
 import { CurrencyPicker } from './ui/CurrencyPicker';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import {
   Trash2,
   Mail,
@@ -43,6 +44,7 @@ export const ClientModule: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [errorLocal, setErrorLocal] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [successLocal, setSuccessLocal] = useState('');
 
   const filteredClients = clients.filter(
@@ -137,9 +139,8 @@ export const ClientModule: React.FC = () => {
     setTimeout(() => setSuccessLocal(''), 3000);
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Remove client "${name}"? This cannot be undone.`)) return;
-    await removeClient(id);
+  const handleDelete = (id: string, name: string) => {
+    setPendingDelete({ id, name });
   };
 
   return (
@@ -457,6 +458,18 @@ export const ClientModule: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Remove customer"
+        message={`Remove "${pendingDelete?.name || ''}"? Existing invoices will keep their history, and this cannot be undone.`}
+        confirmLabel="Remove"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void removeClient(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };
