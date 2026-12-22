@@ -13,6 +13,18 @@ describe('static shell files', () => {
     expect(redirects).toMatch(/\/\*\s+\/index\.html\s+200/);
   });
 
+  it('keeps Firebase Hosting legal-page rewrites ahead of the SPA fallback', () => {
+    const hosting = JSON.parse(read('firebase.json')).hosting;
+    const rewrites = hosting.rewrites as Array<{ source: string; destination: string }>;
+    expect(rewrites.slice(0, 4)).toEqual([
+      { source: '/terms', destination: '/terms.html' },
+      { source: '/terms/', destination: '/terms.html' },
+      { source: '/privacy', destination: '/privacy.html' },
+      { source: '/privacy/', destination: '/privacy.html' },
+    ]);
+    expect(rewrites.at(-1)).toEqual({ source: '**', destination: '/index.html' });
+  });
+
   it('sets security headers and a long cache for hashed assets', () => {
     const headers = read('public/_headers');
     expect(headers).toContain('X-Content-Type-Options: nosniff');
