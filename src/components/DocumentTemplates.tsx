@@ -12,6 +12,7 @@ import {
   roundMoney,
   sumPaymentsForInvoice,
 } from '../utils/billing';
+import { buildClientStatement } from '../utils/statements';
 
 export interface DocumentTemplatesProps {
   document: Invoice | Quotation | any;
@@ -44,12 +45,13 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
   onClose,
   businessProfile
 }) => {
-  const { clients, settings, payments } = useBusiness();
+  const { clients, settings, payments, convertCurrency } = useBusiness();
   const [theme, setTheme] = useState<TemplateTheme>('corporate');
   const [accentColor, setAccentColor] = useState(businessProfile.brandColor || '#16a477');
   const [padding, setPadding] = useState<'normal' | 'compact' | 'spacious'>('normal');
   const [showWatermark, setShowWatermark] = useState(true);
   const [emailBusy, setEmailBusy] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -116,11 +118,15 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
       });
     } catch (error) {
       console.error('PDF Generation Error:', error);
-      alert(error instanceof Error ? error.message : 'The PDF could not be saved.');
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'The PDF could not be saved.',
+      });
     }
   };
 
   const handleEmailShare = async () => {
+    setNotice(null);
     const docTypeLabel = isInvoice
       ? document?.status === 'paid'
         ? 'Official Receipt'
@@ -143,7 +149,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     body += `Kindly export the PDF of your document from your Portal view to view all line items and tax breakdowns.\n\nBest regards,\n${businessProfile.businessName}`;
 
     if (!clientEmail) {
-      alert('No client email on this document.');
+      setNotice({ kind: 'error', text: 'No client email on this document.' });
       return;
     }
 
@@ -161,11 +167,10 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
         },
         settings
       );
-      if (result.success) {
-        alert(result.message);
-      } else {
-        alert(result.message || 'Failed to send email.');
-      }
+      setNotice({
+        kind: result.success ? 'success' : 'error',
+        text: result.message || (result.success ? 'Email ready.' : 'Failed to send email.'),
+      });
     } finally {
       setEmailBusy(false);
     }
@@ -247,22 +252,25 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
     : null;
   const showDiscount = items.some((item: { discountPercent?: number }) => (item.discountPercent || 0) > 0);
 
-  // Calculate totals for statements dynamically
-  const getStatementStats = () => {
-    if (!statementData) return { charged: 0, paid: 0, balance: 0 };
-    const clientInvoices = statementData.invoices;
-    const clientPayments = statementData.payments;
+  const statementSummary = statementData
+    ? buildClientStatement({
+        clientId: statementData.client.id,
+        invoices: statementData.invoices,
+        payments: statementData.payments,
+        startDate: statementData.startDate,
+        endDate: statementData.endDate,
+        targetCurrency: settings.defaultCurrency || 'USD',
+        convert: convertCurrency,
+      })
+    : null;
 
-    const charged = clientInvoices.reduce((sum, inv) => sum + inv.total, 0);
-    const paid = clientPayments.reduce((sum, pay) => sum + pay.amount, 0);
-    return {
-      charged,
-      paid,
-      balance: charged - paid
-    };
-  };
-
-  const stats = getStatementStats();
+  const stats = statementSummary
+    ? {
+        charged: statementSummary.totalBilled,
+        paid: statementSummary.totalCredited,
+        balance: statementSummary.balanceOutstanding,
+      }
+    : { charged: 0, paid: 0, balance: 0 };
   const paidTowardInvoice = isInvoice ? sumPaymentsForInvoice(payments, document?.id || '') : 0;
   const outstandingBalance = isInvoice
     ? roundMoney((Number(document?.total) || 0) - paidTowardInvoice, minorUnits(docCurrency))
@@ -368,7 +376,7 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
         </div>
 
         {/* Export & Share triggers */}
-        <div className="flex flex-col gap-2 border-t border-neutral-800 pt-5">
+        <div className="flex flex-col gap-2 border-t border-[#e7edf1] pt-5">
           <label className="text-xs text-[#718096] font-medium">Share & Core Exports</label>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -389,10 +397,22 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
               WhatsApp
             </button>
           </div>
+          {notice && (
+            <div
+              role="status"
+              className={`rounded-[9px] border px-3 py-2 text-xs leading-relaxed ${
+                notice.kind === 'success'
+                  ? 'bg-[#e9f8f2] border-[#9bdcc5] text-[#0e805d]'
+                  : 'bg-[#ffeded] border-[#f3c7c7] text-[#b34545]'
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
         </div>
 
         {/* Action Trigger Buttons */}
-        <div className="flex flex-col gap-2 mt-auto pt-6 border-t border-neutral-800">
+        <div className="flex flex-col gap-2 mt-auto pt-6 border-t border-[#e7edf1]">
           <button
             onClick={handleExportPDF}
             className="min-h-11 w-full bg-[#16a477] hover:bg-[#0e805d] text-white py-2.5 rounded flex items-center justify-center gap-2 font-medium text-sm transition-colors cursor-pointer"
@@ -528,34 +548,37 @@ export const DocumentTemplates: React.FC<DocumentTemplatesProps> = ({
                   <tr className="bg-zinc-50 border-b border-zinc-200">
                     <th className="py-2.5 px-3 font-semibold text-zinc-600">Date</th>
                     <th className="py-2.5 px-3 font-semibold text-zinc-600">Reference / Activity</th>
-                    <th className="py-2.5 px-3 font-semibold text-zinc-600 text-right">Invoiced ($)</th>
-                    <th className="py-2.5 px-3 font-semibold text-zinc-600 text-right">Credit / Paid ($)</th>
+                    <th className="py-2.5 px-3 font-semibold text-zinc-600 text-right">Invoiced</th>
+                    <th className="py-2.5 px-3 font-semibold text-zinc-600 text-right">Credit / Paid</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 font-mono">
-                  {statementData.invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-zinc-50/50">
-                      <td className="py-2.5 px-3">{inv.issueDate}</td>
-                      <td className="py-2.5 px-3 font-sans">Invoice Generated ({inv.invoiceNumber}) - {inv.status}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-800">{money(inv.total)}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
+                  {(statementSummary?.ledger || []).map((entry) => (
+                    <tr key={entry.id} className="hover:bg-zinc-50/50">
+                      <td className="py-2.5 px-3 whitespace-nowrap">{entry.date}</td>
+                      <td className={`py-2.5 px-3 font-sans ${entry.kind === 'payment' ? 'text-emerald-600' : ''}`}>
+                        {entry.description}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-zinc-800 whitespace-nowrap tabular-nums">
+                        {entry.kind === 'invoice' ? formatMoney(entry.debit, entry.currency) : '-'}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-emerald-600 whitespace-nowrap tabular-nums">
+                        {entry.kind === 'payment' ? `(${formatMoney(entry.credit, entry.currency)})` : '-'}
+                      </td>
                     </tr>
                   ))}
-                  {statementData.payments.map((p) => (
-                    <tr key={p.id} className="hover:bg-zinc-50/50">
-                      <td className="py-2.5 px-3">{p.paymentDate}</td>
-                      <td className="py-2.5 px-3 font-sans text-emerald-600">Payment Processed via {p.paymentMethod} {p.reference ? `(${p.reference})` : ''}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-400">-</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-600">({money(p.amount)})</td>
-                    </tr>
-                  ))}
-                  {statementData.invoices.length === 0 && statementData.payments.length === 0 && (
+                  {(!statementSummary || statementSummary.ledger.length === 0) && (
                     <tr>
                       <td colSpan={4} className="py-8 text-center font-sans text-zinc-400">Zero transactions recorded during this period range.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              {statementSummary?.mixedCurrencies && (
+                <p className="mt-2 text-[10px] text-zinc-500">
+                  Summary totals are converted into {settings.defaultCurrency || 'USD'}. Individual rows show their original currency.
+                </p>
+              )}
             </div>
           )}
 

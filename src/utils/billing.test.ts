@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addRepeatInterval,
+  applyStockDeltaForInvoice,
   applyStockForNewInvoice,
   buildPaymentLink,
   buildShareSummary,
@@ -500,5 +501,51 @@ describe('resolveFirebaseConfig', () => {
     expect(
       resolveFirebaseConfig({}, { isPlaceholder: false, apiKey: 'placeholder-api-key' })
     ).toBeNull();
+  });
+});
+
+describe('applyStockDeltaForInvoice', () => {
+  const baseStock = [
+    { id: 'p1', sku: 'BOLT-1', quantity: 10, type: 'product' as const, updatedAt: 't0' },
+    { id: 's1', sku: 'SVC-1', quantity: 0, type: 'service' as const, updatedAt: 't0' },
+  ];
+
+  it('deducts only the increase and restores decreases when editing an invoice', () => {
+    const afterIncrease = applyStockDeltaForInvoice(
+      baseStock,
+      [{ sku: 'BOLT-1', quantity: 3 }, { sku: 'SVC-1', quantity: 2 }],
+      [{ sku: 'BOLT-1', quantity: 5 }, { sku: 'SVC-1', quantity: 4 }],
+      't1'
+    );
+    expect(afterIncrease[0].quantity).toBe(8);
+    expect(afterIncrease[0].updatedAt).toBe('t1');
+    expect(afterIncrease[1].quantity).toBe(0);
+
+    const afterDecrease = applyStockDeltaForInvoice(
+      afterIncrease,
+      [{ sku: 'BOLT-1', quantity: 5 }],
+      [{ sku: 'BOLT-1', quantity: 2 }],
+      't2'
+    );
+    expect(afterDecrease[0].quantity).toBe(11);
+    expect(afterDecrease[0].updatedAt).toBe('t2');
+  });
+
+  it('restores stock when deleting an invoice and returns the original array on no-op', () => {
+    const restored = applyStockDeltaForInvoice(
+      baseStock,
+      [{ sku: 'BOLT-1', quantity: 4 }],
+      [],
+      't3'
+    );
+    expect(restored[0].quantity).toBe(14);
+
+    const unchanged = applyStockDeltaForInvoice(
+      baseStock,
+      [{ sku: 'BOLT-1', quantity: 2 }],
+      [{ sku: 'BOLT-1', quantity: 2 }],
+      't4'
+    );
+    expect(unchanged).toBe(baseStock);
   });
 });

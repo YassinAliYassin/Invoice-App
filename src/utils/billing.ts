@@ -470,7 +470,7 @@ export function buildShareSummary(input: {
   if (instructions) lines.push('', 'How to pay:', instructions);
   const link = input.paymentLink?.trim();
   if (link) lines.push('', `Pay online: ${link}`);
-  lines.push('', 'Sent from Invoicestack.');
+  lines.push('', 'Sent from ZimInvoice.');
   return lines.join('\n');
 }
 
@@ -662,6 +662,47 @@ export function statusAfterRemovingPayment(
 }
 
 /**
+ * Reconcile inventory stock for an invoice create, edit, or delete in one pass.
+ * Positive net deltas deduct stock (clamped at zero); negative deltas restore stock.
+ * Services are unlimited and left unchanged. Same-SKU lines accumulate.
+ */
+export function applyStockDeltaForInvoice<T extends StockRow>(
+  inventory: T[],
+  previousLines: { sku?: string; quantity: number }[],
+  nextLines: { sku?: string; quantity: number }[],
+  updatedAt: string
+): T[] {
+  const deltas = new Map<string, number>();
+  for (const line of nextLines) {
+    const sku = line.sku?.trim();
+    if (!sku || !Number.isFinite(line.quantity) || line.quantity === 0) continue;
+    deltas.set(sku, (deltas.get(sku) || 0) + line.quantity);
+  }
+  for (const line of previousLines) {
+    const sku = line.sku?.trim();
+    if (!sku || !Number.isFinite(line.quantity) || line.quantity === 0) continue;
+    deltas.set(sku, (deltas.get(sku) || 0) - line.quantity);
+  }
+  if (deltas.size === 0) return inventory;
+
+  let changed = false;
+  const next = inventory.map((item) => {
+    if (item.type === 'service') return item;
+    const delta = deltas.get(item.sku);
+    if (!delta) return item;
+    const updatedQty = Math.max(0, item.quantity - delta);
+    if (updatedQty === item.quantity) return item;
+    changed = true;
+    return {
+      ...item,
+      quantity: updatedQty,
+      updatedAt,
+    };
+  });
+  return changed ? next : inventory;
+}
+
+/**
  * Apply every stock deduction for a new invoice in one pass.
  * Services are unlimited and are left unchanged. Same-SKU lines accumulate.
  */
@@ -670,22 +711,5 @@ export function applyStockForNewInvoice<T extends StockRow>(
   lines: { sku?: string; quantity: number }[],
   updatedAt: string
 ): T[] {
-  const deductions = new Map<string, number>();
-  for (const line of lines) {
-    const sku = line.sku?.trim();
-    if (!sku || !Number.isFinite(line.quantity) || line.quantity === 0) continue;
-    deductions.set(sku, (deductions.get(sku) || 0) + line.quantity);
-  }
-  if (deductions.size === 0) return inventory;
-
-  return inventory.map((item) => {
-    if (item.type === 'service') return item;
-    const deduct = deductions.get(item.sku);
-    if (!deduct) return item;
-    return {
-      ...item,
-      quantity: Math.max(0, item.quantity - deduct),
-      updatedAt,
-    };
-  });
+  return applyStockDeltaForInvoice(inventory, [], lines, updatedAt);
 }

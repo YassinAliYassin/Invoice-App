@@ -3,6 +3,7 @@ import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { InventoryItem, CurrencyCode } from '../types';
 import { CurrencyPicker } from './ui/CurrencyPicker';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import { rateOr, validateInventoryFields } from '../utils/billing';
 import { Plus, Trash2, Search, AlertTriangle, CheckCircle, Package, X, Check, Pencil } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export const InventoryModule: React.FC = () => {
   const [type, setType] = useState<'product' | 'item' | 'service'>('product');
   const [filterType, setFilterType] = useState<'all' | 'product' | 'item' | 'service'>('all');
   const [errorLocal, setErrorLocal] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filteredItems = inventory.filter(i => {
     const matchesSearch = 
@@ -456,11 +458,7 @@ export const InventoryModule: React.FC = () => {
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (window.confirm(`Delete "${item.name}" from catalog?`)) {
-                              removeInventoryItem(item.id);
-                            }
-                          }}
+                          onClick={() => setPendingDelete({ id: item.id, name: item.name })}
                           className="p-1.5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition-all cursor-pointer"
                           title="Delete Product"
                         >
@@ -499,6 +497,17 @@ export const InventoryModule: React.FC = () => {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete catalog item"
+        message={`Delete "${pendingDelete?.name || ''}" from your catalogue? This cannot be undone.`}
+        confirmLabel="Delete"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void removeInventoryItem(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

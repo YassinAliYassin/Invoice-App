@@ -44,4 +44,24 @@ describe('expenses', () => {
     localStorage.setItem('expenses_user-2', JSON.stringify([{ nope: true }, null]));
     expect(readExpenses('user-2')).toEqual([]);
   });
+
+  it('summarizes expenses by category with currency conversion', async () => {
+    const { summarizeExpenses } = await import('./expenses');
+    const summary = summarizeExpenses(
+      [
+        { id: '1', description: 'Fuel', category: 'Transport', amount: 50, currency: 'USD', date: '2026-12-01', createdAt: 't1' },
+        { id: '2', description: 'Toll', category: 'Transport', amount: 185, currency: 'ZAR', date: '2026-12-02', createdAt: 't2' },
+        { id: '3', description: 'Rent', category: 'Rent', amount: 200, currency: 'USD', date: '2026-12-03', createdAt: 't3' },
+        { id: '4', description: 'Legacy', category: 'Other', amount: 100, currency: 'ZWL', date: '2026-12-04', createdAt: 't4' },
+      ],
+      'USD',
+      (amount, from, to) => (from === 'ZAR' && to === 'USD' ? amount / 18.5 : null)
+    );
+    expect(summary.total).toBe(260);
+    expect(summary.byCategory).toEqual([
+      { category: 'Rent', total: 200, count: 1 },
+      { category: 'Transport', total: 60, count: 2 },
+    ]);
+    expect(summary.unconverted).toEqual(['ZWL']);
+  });
 });

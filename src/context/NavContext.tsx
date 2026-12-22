@@ -30,6 +30,9 @@ interface NavContextType {
   setPeriod: (period: DashboardPeriod) => void;
   settingsView: SettingsView;
   setSettingsView: (view: SettingsView) => void;
+  selectedInvoiceId: string | null;
+  openInvoice: (id: string) => void;
+  clearSelectedInvoice: () => void;
 }
 
 const NavContext = createContext<NavContextType | undefined>(undefined);
@@ -40,6 +43,7 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [openQuickCreate, setOpenQuickCreate] = useState(false);
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [settingsView, setSettingsView] = useState<SettingsView>('preferences');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
 
   const goTo = useCallback((tab: AppTab, next?: Exclude<NavIntent, null>) => {
     setActiveTab(tab);
@@ -47,6 +51,13 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOpenQuickCreate(false);
   }, []);
 
+  const openInvoice = useCallback((id: string) => {
+    setSelectedInvoiceId(id);
+    setActiveTab('invoices');
+    setOpenQuickCreate(false);
+  }, []);
+
+  const clearSelectedInvoice = useCallback(() => setSelectedInvoiceId(null), []);
   const clearIntent = useCallback(() => setIntent(null), []);
 
   return (
@@ -63,6 +74,9 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPeriod,
         settingsView,
         setSettingsView,
+        selectedInvoiceId,
+        openInvoice,
+        clearSelectedInvoice,
       }}
     >
       {children}

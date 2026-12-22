@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { BusinessProvider, useBusiness } from './context/BusinessContext';
 import { NavProvider, useNav, AppTab, DashboardPeriod, SettingsView } from './context/NavContext';
 import { AuthPage } from './components/AuthPage';
@@ -7,6 +7,7 @@ import { MobileTabBar } from './components/MobileTabBar';
 import { MoreSheet } from './components/MoreSheet';
 import { InstallBanner } from './components/InstallBanner';
 import { readLaunchRequest } from './utils/launch';
+import { getSyncStatus, pushSignedInBooks, subscribeSyncStatus } from './utils/account-sync';
 import {
   LayoutGrid,
   FileSpreadsheet,
@@ -113,6 +114,8 @@ const PERIODS: { id: DashboardPeriod; label: string }[] = [
 const AppShell: React.FC = () => {
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
+  const syncStatus = useSyncExternalStore(subscribeSyncStatus, getSyncStatus, getSyncStatus);
   const {
     activeTab,
     setActiveTab,
@@ -157,6 +160,10 @@ const AppShell: React.FC = () => {
     if (launch.tab) goTo(launch.tab, launch.intent ?? undefined);
     window.history.replaceState(null, '', window.location.pathname);
   }, [goTo, loading, user]);
+
+  useEffect(() => {
+    if (syncStatus.state === 'error') setSyncBannerDismissed(false);
+  }, [syncStatus.state, syncStatus.error]);
 
   if (loading && !user) return <LoadingScreen />;
   if (!user) return <AuthPage />;
@@ -260,7 +267,22 @@ const AppShell: React.FC = () => {
           </p>
           <p className="text-[10px] text-[#9fb2c1] mb-2">
             {usingLocalAuth ? 'Saved in this browser.' : 'Saved to your account.'}
-            {isSyncing ? ' Syncing…' : ''}
+            {isSyncing || syncStatus.state === 'syncing'
+              ? ' Syncing…'
+              : syncStatus.state === 'error'
+                ? ' Sync paused.'
+                : syncStatus.state === 'synced' && syncStatus.lastSyncedAt
+                  ? ` Synced ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+                  : ''}
+            {syncStatus.state === 'error' && (
+              <button
+                type="button"
+                onClick={() => void pushSignedInBooks()}
+                className="ml-1.5 underline text-[#f2b84b] bg-transparent border-0 p-0 cursor-pointer text-[10px] font-bold"
+              >
+                Retry
+              </button>
+            )}
           </p>
           <button
             type="button"
@@ -341,6 +363,31 @@ const AppShell: React.FC = () => {
                 type="button"
                 onClick={clearError}
                 className="text-[#d95b5b] hover:text-[#b34545] font-bold cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {syncStatus.state === 'error' && syncStatus.error && !syncBannerDismissed && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center gap-2.5 bg-[#fff5df] border border-[#f2e2b8] text-[#9a6a08] text-xs rounded-[14px] p-3.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span className="flex-1 min-w-[180px] leading-relaxed">{syncStatus.error}</span>
+              <button
+                type="button"
+                onClick={() => void pushSignedInBooks()}
+                className="rounded-md bg-[#9a6a08] px-3 py-1.5 text-[11px] font-bold text-white border-0 cursor-pointer"
+              >
+                Retry sync
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncBannerDismissed(true)}
+                aria-label="Dismiss sync warning"
+                className="text-[#9a6a08] font-bold cursor-pointer bg-transparent border-0 px-1"
               >
                 ✕
               </button>

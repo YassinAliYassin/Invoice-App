@@ -130,3 +130,68 @@ export function outputVatForMonth(invoices: VatInvoice[], month: string): Output
   }
   return [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
+
+export interface ProfitAndLossSummary {
+  month: string;
+  currency: string;
+  income: number;
+  expenses: number;
+  net: number;
+  invoiceCount: number;
+  expenseCount: number;
+  unconverted: string[];
+}
+
+/** Monthly Profit & Loss (issued invoices vs recorded expenses) in targetCurrency. */
+export function profitAndLossForMonth(input: {
+  invoices: { issueDate: string; status: string; currency: string; total: number }[];
+  expenses: { date: string; currency: string; amount: number }[];
+  month: string;
+  targetCurrency: string;
+  convert: (amount: number, from: string, to: string) => number | null;
+}): ProfitAndLossSummary {
+  const target = (input.targetCurrency || 'USD').trim().toUpperCase() || 'USD';
+  const unconverted = new Set<string>();
+  let income = 0;
+  let expenses = 0;
+  let invoiceCount = 0;
+  let expenseCount = 0;
+
+  for (const invoice of input.invoices) {
+    if (invoice.status === 'draft') continue;
+    if (!invoice.issueDate?.startsWith(input.month)) continue;
+    const code = (invoice.currency || target).trim().toUpperCase() || target;
+    const converted = code === target ? invoice.total : input.convert(invoice.total, code, target);
+    if (converted === null) {
+      unconverted.add(code);
+      continue;
+    }
+    income += converted;
+    invoiceCount += 1;
+  }
+
+  for (const expense of input.expenses) {
+    if (!expense.date?.startsWith(input.month)) continue;
+    const code = (expense.currency || target).trim().toUpperCase() || target;
+    const converted = code === target ? expense.amount : input.convert(expense.amount, code, target);
+    if (converted === null) {
+      unconverted.add(code);
+      continue;
+    }
+    expenses += converted;
+    expenseCount += 1;
+  }
+
+  const roundedIncome = roundMoney(income);
+  const roundedExpenses = roundMoney(expenses);
+  return {
+    month: input.month,
+    currency: target,
+    income: roundedIncome,
+    expenses: roundedExpenses,
+    net: roundMoney(roundedIncome - roundedExpenses),
+    invoiceCount,
+    expenseCount,
+    unconverted: [...unconverted].sort(),
+  };
+}
