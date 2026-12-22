@@ -1,11 +1,13 @@
 # Security headers on every response.
-# frame-ancestors is the only CSP directive so Google Fonts, Firebase, and
-# EmailJS keep working. The app is not embedded.
+# Fonts are self-hosted. CSP allows same-origin assets, the optional rate and
+# email APIs, and Firebase hosts used only when a VITE_* Firebase config is
+# present. Google sign-in is a same-origin /api/auth/google/* redirect.
+# These headers do not replace the www→apex 301 in functions/_middleware.ts.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.frankfurter.dev https://api.emailjs.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com
   X-Frame-Options: DENY
 
 # Fingerprinted Vite files. A new deploy changes the filename.
@@ -15,8 +17,14 @@
 /workbox-*.js
   Cache-Control: public, max-age=31536000, immutable
 
-# The shell and the service worker must revalidate so the next deploy is picked up.
+# The shell, legal pages, and the service worker must revalidate so the next deploy is picked up.
 /index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/privacy.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/terms.html
   Cache-Control: public, max-age=0, must-revalidate
 
 /sw.js

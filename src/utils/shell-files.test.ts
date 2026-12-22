@@ -7,7 +7,10 @@ function read(path: string) {
 
 describe('static shell files', () => {
   it('keeps the Cloudflare Pages SPA fallback', () => {
-    expect(read('public/_redirects')).toMatch(/\/\*\s+\/index\.html\s+200/);
+    const redirects = read('public/_redirects');
+    expect(redirects).toMatch(/\/terms\s+\/terms\.html\s+200/);
+    expect(redirects).toMatch(/\/privacy\s+\/privacy\.html\s+200/);
+    expect(redirects).toMatch(/\/\*\s+\/index\.html\s+200/);
   });
 
   it('sets security headers and a long cache for hashed assets', () => {
@@ -15,7 +18,13 @@ describe('static shell files', () => {
     expect(headers).toContain('X-Content-Type-Options: nosniff');
     expect(headers).toContain('Referrer-Policy: strict-origin-when-cross-origin');
     expect(headers).toContain('Permissions-Policy:');
-    expect(headers).toContain("Content-Security-Policy: frame-ancestors 'none'");
+    expect(headers).toContain("default-src 'self'");
+    expect(headers).toContain("script-src 'self'");
+    expect(headers).toContain("font-src 'self'");
+    expect(headers).toContain("frame-ancestors 'none'");
+    expect(headers).toContain('https://api.frankfurter.dev');
+    expect(headers).not.toContain('fonts.googleapis.com');
+    expect(headers).not.toContain('Access-Control-Allow-Origin');
     expect(headers).toContain('Cache-Control: public, max-age=31536000, immutable');
     expect(headers).toContain('/assets/*');
     expect(headers).toContain('/sw.js');
@@ -25,11 +34,21 @@ describe('static shell files', () => {
   it('publishes robots.txt and a sitemap for the public site', () => {
     expect(read('public/robots.txt')).toContain('Sitemap: https://ziminvoice.com/sitemap.xml');
     expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/');
+    expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/terms');
+    expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/privacy');
+    expect(read('public/.well-known/security.txt')).toContain('mailto:info@ziminvoice.com');
+    expect(read('public/privacy.html')).toContain('ziminvoice.com');
+    expect(read('public/terms.html')).toContain('ziminvoice.com');
+    expect(read('public/privacy.html')).not.toContain('ziminvoice.online');
+    expect(read('public/terms.html')).not.toContain('Invoicestack');
   });
 
   it('includes link-preview tags and the canonical URL', () => {
     const html = read('index.html');
-    expect(html).toContain('<title>ZimInvoice · ziminvoice.com</title>');
+    expect(html).toContain('<title>ZimInvoice — Invoicing & Quotes for Zimbabwe Businesses</title>');
+    expect(html).not.toContain('fonts.googleapis.com');
+    expect(read('src/index.css')).not.toContain('fonts.googleapis.com');
+    expect(read('src/main.tsx')).toContain("@fontsource/inter/latin-400.css");
     expect(html).toContain('name="description"');
     expect(html).toContain('rel="canonical" href="https://ziminvoice.com/"');
     expect(html).toContain('property="og:image" content="https://ziminvoice.com/og.png"');
@@ -69,7 +88,7 @@ function pngSize(path: string) {
 describe('service worker leaves the API on the network', () => {
   it('denies /api navigation fallback and uses NetworkOnly', () => {
     const config = read('vite.config.ts');
-    expect(config).toContain('navigateFallbackDenylist: [/^\\/api\\//, /^\\/_/, /\\/[^/?]+\\.[^/]+$/]');
+    expect(config).toContain('navigateFallbackDenylist: [/^\\/api\\//, /^\\/_/, /^\\/privacy\\/?$/, /^\\/terms\\/?$/, /\\/[^/?]+\\.[^/]+$/]');
     expect(config).toContain("handler: 'NetworkOnly'");
     expect(config).toContain("url.pathname.startsWith('/api/')");
     expect(config).toContain("request.mode !== 'navigate'");

@@ -171,6 +171,23 @@ async function readRemoteBooks(): Promise<{ payload: Record<string, unknown>; up
   return { payload: synced.payload || {}, updatedAt: synced.updatedAt || 0 };
 }
 
+function cloudLocalSession() {
+  const session = getLocalSession();
+  if (!session || session.uid.startsWith('local_')) return null;
+  return session;
+}
+
+function reportAuthLookupFailure(kind: 'unreachable' | 'expired') {
+  setSyncStatus({
+    ...syncStatus,
+    state: 'error',
+    error:
+      kind === 'expired'
+        ? 'Session expired. Sign in again to keep syncing.'
+        : 'Unable to confirm your account right now. Changes remain saved in this browser.',
+  });
+}
+
 async function readErrorMessage(response: Response): Promise<string> {
   try {
     const contentType = response.headers.get('content-type') || '';
@@ -219,7 +236,14 @@ async function uploadBooks(uid: string): Promise<boolean> {
 /** Pull account books, or upload this browser's books when the account is still empty. */
 export async function syncSignedInBooks(prior?: { uid: string; snapshot: BooksSnapshot } | null): Promise<void> {
   const me = await fetchAuthMe();
-  if (!me?.user?.id) return;
+  if (!me) {
+    if (cloudLocalSession()) reportAuthLookupFailure('unreachable');
+    return;
+  }
+  if (!me.user?.id) {
+    if (cloudLocalSession()) reportAuthLookupFailure('expired');
+    return;
+  }
   const uid = me.user.id;
   const local = snapshotLocalBooks(uid);
   const localWeight = booksWeight(local);
@@ -287,10 +311,17 @@ export async function hydrateCloudSession(): Promise<AuthSessionUser | null> {
 }
 
 export async function pushSignedInBooks(): Promise<void> {
-  const session = getLocalSession();
-  if (!session || session.uid.startsWith('local_')) return;
+  const session = cloudLocalSession();
+  if (!session) return;
   const body = await fetchAuthMe();
-  if (!body?.user?.id || body.user.id !== session.uid) return;
+  if (!body) {
+    reportAuthLookupFailure('unreachable');
+    return;
+  }
+  if (!body.user?.id || body.user.id !== session.uid) {
+    reportAuthLookupFailure('expired');
+    return;
+  }
   accountSessionReady = true;
   await uploadBooks(session.uid);
 }

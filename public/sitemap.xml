@@ -4,4 +4,12 @@
     <loc>https://ziminvoice.com/</loc>
     <changefreq>weekly</changefreq>
   </url>
+  <url>
+    <loc>https://ziminvoice.com/terms</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://ziminvoice.com/privacy</loc>
+    <changefreq>yearly</changefreq>
+  </url>
 </urlset>

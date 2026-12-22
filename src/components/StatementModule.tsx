@@ -261,7 +261,7 @@ export const StatementModule: React.FC = () => {
           type="statement"
           statementData={{
             client: selectedClient,
-            invoices: statement.invoices,
+            invoices,
             payments: statement.payments,
             startDate,
             endDate,
