@@ -8,9 +8,11 @@ function read(path: string) {
 describe('static shell files', () => {
   it('keeps the Cloudflare Pages SPA fallback', () => {
     const redirects = read('public/_redirects');
-    expect(redirects).toMatch(/\/terms\s+\/terms\.html\s+200/);
-    expect(redirects).toMatch(/\/privacy\s+\/privacy\.html\s+200/);
     expect(redirects).toMatch(/\/\*\s+\/index\.html\s+200/);
+    // Cloudflare Pages strips `.html` with a 308, so rewriting `/terms` or
+    // `/privacy` to `.html` causes an infinite redirect loop.
+    expect(redirects).not.toMatch(/\/terms\s+\/terms\.html\s+200/);
+    expect(redirects).not.toMatch(/\/privacy\s+\/privacy\.html\s+200/);
   });
 
   it('keeps Firebase Hosting legal-page rewrites ahead of the SPA fallback', () => {
