@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildClientStatement } from './statements';
 import type { Invoice, Payment } from '../types';
@@ -95,5 +96,69 @@ describe('buildClientStatement', () => {
       '2026-12-03:invoice:ZAR',
       '2026-12-04:invoice:ZWL',
     ]);
+  });
+
+  it('keeps payment currency when the invoice was issued before the selected range', () => {
+    const invoices = [
+      makeInvoice({
+        id: 'zar-old',
+        invoiceNumber: 'INV-0099',
+        currency: 'ZAR',
+        total: 1850,
+        issueDate: '2026-11-15',
+      }),
+    ];
+    const payments = [
+      makePayment({
+        id: 'p-old-zar',
+        invoiceId: 'zar-old',
+        invoiceNumber: 'INV-0099',
+        paymentDate: '2026-12-08',
+        amount: 925,
+      }),
+    ];
+    const convert = (amount: number, from: string, to: string) => {
+      if (from === 'ZAR' && to === 'USD') return amount / 18.5;
+      return null;
+    };
+
+    const printable = buildClientStatement({
+      clientId: 'c1',
+      invoices,
+      payments,
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      targetCurrency: 'USD',
+      convert,
+    });
+
+    expect(printable.invoices).toHaveLength(0);
+    expect(printable.ledger).toEqual([
+      expect.objectContaining({
+        kind: 'payment',
+        currency: 'ZAR',
+        credit: 925,
+      }),
+    ]);
+    expect(printable.totalCredited).toBe(50);
+    expect(printable.mixedCurrencies).toBe(true);
+
+    const missingLookup = buildClientStatement({
+      clientId: 'c1',
+      invoices: invoices.filter((inv) => inv.issueDate >= '2026-12-01'),
+      payments,
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      targetCurrency: 'USD',
+      convert,
+    });
+    expect(missingLookup.ledger[0]?.currency).toBe('USD');
+    expect(missingLookup.totalCredited).toBe(925);
+  });
+
+  it('passes the full invoice list into the printable statement template', () => {
+    const source = readFileSync('src/components/StatementModule.tsx', 'utf8');
+    expect(source).toContain('invoices,');
+    expect(source).not.toContain('invoices: statement.invoices');
   });
 });

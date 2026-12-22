@@ -662,6 +662,15 @@ export const SettingsModule: React.FC = () => {
         </div>
 
       </form>
+      <p className="mt-6 text-center text-[11px] text-[#5c6875]">
+        <a href="/terms" className="font-semibold text-[#0e805d] hover:text-[#087653]">
+          Terms
+        </a>
+        <span aria-hidden="true"> · </span>
+        <a href="/privacy" className="font-semibold text-[#0e805d] hover:text-[#087653]">
+          Privacy
+        </a>
+      </p>
     </div>
   );
 };

@@ -25,6 +25,8 @@ export default defineConfig(() => {
           'og.png',
           'robots.txt',
           'sitemap.xml',
+          'privacy.html',
+          'terms.html',
         ],
         manifest: {
           name: appName,
@@ -73,7 +75,7 @@ export default defineConfig(() => {
           navigateFallback: 'index.html',
           // Never rewrite /api (auth, sync) or real files to the SPA shell.
           // The extension pattern is Workbox's own default; setting denylist replaces it.
-          navigateFallbackDenylist: [/^\/api\//, /^\/_/, /\/[^/?]+\.[^/]+$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/_/, /^\/privacy\/?$/, /^\/terms\/?$/, /\/[^/?]+\.[^/]+$/],
           runtimeCaching: [
             {
               // Fetch and XHR to /api/* (including /api/auth/google/*) stay
@@ -85,7 +87,7 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
           ],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,txt,xml}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,txt,xml,woff,woff2}'],
           // PDF and Firebase load on demand. Leave them out of the precache
           // so the first visit is not busy downloading them.
           globIgnores: [

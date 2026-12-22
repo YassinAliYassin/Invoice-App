@@ -1,2 +1,6 @@
+# Pretty URLs for the legal pages (exact files live in public/).
+/terms    /terms.html   200
+/privacy  /privacy.html 200
+
 # Cloudflare Pages SPA fallback. Vite copies this file into dist/.
 /*    /index.html   200

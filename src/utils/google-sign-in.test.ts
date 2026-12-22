@@ -209,6 +209,8 @@ describe('AuthPage rendering', () => {
     expect(html).not.toContain('>or<');
     expect(html).toContain('Log in');
     expect(html).toContain('Forgot password?');
+    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/privacy"');
   });
 
   it('displays an inline error banner when redirected back with an auth error', () => {

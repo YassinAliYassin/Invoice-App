@@ -294,7 +294,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <span className="text-xl font-extrabold text-[#10243a] tracking-tight block leading-none">
                 ZimInvoice
               </span>
-              <span className="text-[10px] text-[#718096] font-medium tracking-[1.2px]">
+              <span className="text-[10px] text-[#5c6875] font-medium tracking-[1.2px]">
                 BUSINESS MADE SIMPLE
               </span>
             </div>
@@ -305,7 +305,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <h2 className="text-xl font-black text-[#10243a] tracking-tight">
                 {mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset password' : 'Sign in to ZimInvoice'}
               </h2>
-              <p className="text-sm text-[#718096] mt-1.5">
+              <p className="text-sm text-[#5c6875] mt-1.5">
                 Your invoices, customers, and books stay with this account when you come back.
               </p>
             </div>
@@ -368,7 +368,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="w-full border-t border-[#e7edf1]" />
                   </div>
                   <div className="relative flex justify-center text-xs">
-                    <span className="bg-white px-3 text-[#718096] font-medium">or</span>
+                    <span className="bg-white px-3 text-[#5c6875] font-medium">or</span>
                   </div>
                 </div>
               </>
@@ -380,7 +380,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   type="button"
                   onClick={() => switchMode('login')}
                   className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                    mode === 'login' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#718096] hover:text-[#172b3d]'
+                    mode === 'login' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#5c6875] hover:text-[#172b3d]'
                   }`}
                 >
                   Log in
@@ -389,7 +389,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   type="button"
                   onClick={() => switchMode('signup')}
                   className={`flex-1 min-h-11 py-2 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                    mode === 'signup' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#718096] hover:text-[#172b3d]'
+                    mode === 'signup' ? 'bg-white text-[#10243a] shadow-sm' : 'text-[#5c6875] hover:text-[#172b3d]'
                   }`}
                 >
                   Sign up
@@ -400,11 +400,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             <form onSubmit={handleSubmit} className="space-y-3">
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-bold text-[#5c6875] uppercase tracking-wider mb-1.5">
                     Name / Business
                   </label>
                   <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5c6875]" />
                     <input
                       type="text"
                       value={displayName}
@@ -418,11 +418,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               )}
 
               <div>
-                <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                <label className="block text-[11px] font-bold text-[#5c6875] uppercase tracking-wider mb-1.5">
                   Email
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5c6875]" />
                   <input
                     type="email"
                     value={email}
@@ -437,7 +437,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               {mode === 'reset' && codeSent && (
                 <div>
-                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-bold text-[#5c6875] uppercase tracking-wider mb-1.5">
                     6-digit code
                   </label>
                   <input
@@ -453,11 +453,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               {(mode !== 'reset' || codeSent) && (
                 <div>
-                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-bold text-[#5c6875] uppercase tracking-wider mb-1.5">
                     {mode === 'reset' ? 'New password' : 'Password'}
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5c6875]" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={password}
@@ -471,7 +471,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 grid place-items-center text-[#98a6b0] hover:text-[#172b3d] cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 grid place-items-center text-[#5c6875] hover:text-[#172b3d] cursor-pointer"
                       tabIndex={-1}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
@@ -483,11 +483,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               {(mode === 'signup' || (mode === 'reset' && codeSent)) && (
                 <div>
-                  <label className="block text-[11px] font-bold text-[#718096] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-bold text-[#5c6875] uppercase tracking-wider mb-1.5">
                     Confirm password
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#98a6b0]" />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5c6875]" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={confirmPassword}
@@ -507,7 +507,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('reset')}
-                    className="text-xs font-semibold text-[#16a477] hover:text-[#0e805d] cursor-pointer"
+                    className="text-xs font-semibold text-[#0e805d] hover:text-[#087653] cursor-pointer"
                   >
                     Forgot password?
                   </button>
@@ -517,7 +517,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <button
                 type="submit"
                 disabled={authLoading || codeBusy}
-                className="btn-primary w-full min-h-11 !py-3 !text-sm"
+                className="btn-primary w-full min-h-11 !py-3 !text-sm !bg-[#0e805d] hover:!bg-[#087653]"
               >
                 {authLoading || codeBusy ? (
                   <>
@@ -539,7 +539,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className="w-full mt-3 text-xs font-semibold text-[#718096] hover:text-[#10243a] cursor-pointer"
+                className="w-full mt-3 text-xs font-semibold text-[#5c6875] hover:text-[#10243a] cursor-pointer"
               >
                 ← Back to log in
               </button>
@@ -550,13 +550,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCodeForm((open) => !open)}
-                  className="w-full min-h-11 text-xs font-semibold text-[#718096] hover:text-[#10243a] cursor-pointer"
+                  className="w-full min-h-11 text-xs font-semibold text-[#5c6875] hover:text-[#10243a] cursor-pointer"
                 >
                   {showCodeForm ? 'Hide email code sign-in' : 'Sign in with an email code instead'}
                 </button>
                 {showCodeForm && (
                   <div className="mt-3 space-y-3">
-                    <p className="text-xs text-[#718096] leading-relaxed">
+                    <p className="text-xs text-[#5c6875] leading-relaxed">
                       We email a 6-digit code. Use this if you have not set a password yet.
                     </p>
                     {mode === 'signup' && (
@@ -591,9 +591,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
             )}
 
-            <p className="mt-4 text-[11px] text-center text-[#718096] leading-relaxed">
+            <p className="mt-4 text-[11px] text-center text-[#5c6875] leading-relaxed">
               Sign in on this account to save invoices, customers, and other business records. They stay
               available when you come back, including on another device.
+            </p>
+            <p className="mt-3 text-[11px] text-center text-[#5c6875] leading-relaxed">
+              <a href="/terms" className="font-semibold text-[#0e805d] hover:text-[#087653]">
+                Terms
+              </a>
+              <span aria-hidden="true"> · </span>
+              <a href="/privacy" className="font-semibold text-[#0e805d] hover:text-[#087653]">
+                Privacy
+              </a>
             </p>
           </div>
         </div>
