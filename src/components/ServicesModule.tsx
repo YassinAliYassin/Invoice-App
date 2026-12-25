@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useBusiness } from '../context/BusinessContext';
 import { useNav } from '../context/NavContext';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -7,6 +8,7 @@ import { formatMoney } from '../utils/currencies';
 import {
   SERVICE_CATEGORIES,
   buildDocumentPrefill,
+  formatCardMoneyNote,
   deleteJson,
   fetchContact,
   fetchMineBoard,
@@ -67,7 +69,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
   onRequireSignIn,
   onOpenApp,
 }) => {
-  const { settings, user } = useBusiness();
+  const { settings } = useBusiness();
   const { openDocumentPrefill } = useNav();
   const defaultCurrency = settings.defaultCurrency || 'USD';
 
@@ -156,7 +158,6 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
     setEditingRequest(null);
     setForm({
       ...emptyPost(defaultCurrency),
-      contact_email: user?.email || '',
       status: kind === 'listing' ? 'active' : 'open',
     });
     setComposer(kind);
@@ -412,7 +413,7 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search title or description"
-                className="input-modern pl-9"
+                className="input-modern services-search"
               />
             </label>
             <select value={category} onChange={(event) => setCategory(event.target.value)} className="input-modern">
@@ -532,7 +533,12 @@ export const ServicesModule: React.FC<ServicesModuleProps> = ({
               <input className="input-modern" value={form.budget_note || ''} onChange={(event) => setForm({ ...form, budget_note: event.target.value })} placeholder="Budget note, e.g. Around USD 200" />
             )}
             <CurrencyPicker value={form.currency} onChange={(code) => setForm({ ...form, currency: code })} label="Currency" />
-            <input className="input-modern" value={form.contact_email} onChange={(event) => setForm({ ...form, contact_email: event.target.value })} placeholder="Contact email shown only to signed-in users" />
+            <div className="grid gap-1">
+              <input className="input-modern" value={form.contact_email} onChange={(event) => setForm({ ...form, contact_email: event.target.value })} placeholder="Contact email shown only to signed-in users" />
+              <p className="text-[11px] text-[#718096] m-0">
+                Optional. Leave blank unless you want signed-in users to see this email.
+              </p>
+            </div>
             <input className="input-modern" value={form.contact_phone} onChange={(event) => setForm({ ...form, contact_phone: event.target.value })} placeholder="Contact phone shown only to signed-in users" />
             {editingListing && (
               <select className="input-modern" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
@@ -635,8 +641,9 @@ const ListingGrid: React.FC<{
           <p className="mt-3 mb-0 text-xs text-[#718096] flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5" />
             {item.location} · {item.owner_name}
-            {item.rate_note ? ` · ${item.rate_note}` : ''}
-            {item.currency ? ` · ${item.currency}` : ''}
+            {formatCardMoneyNote(item.rate_note, item.currency)
+              ? ` · ${formatCardMoneyNote(item.rate_note, item.currency)}`
+              : ''}
           </p>
           <CardActions
             contact={item.has_contact}
@@ -685,7 +692,9 @@ const RequestGrid: React.FC<{
           <p className="mt-3 mb-0 text-xs text-[#718096] flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5" />
             {item.location} · {item.owner_name}
-            {item.budget_note ? ` · ${item.budget_note}` : ''}
+            {formatCardMoneyNote(item.budget_note, item.currency)
+              ? ` · ${formatCardMoneyNote(item.budget_note, item.currency)}`
+              : ''}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-primary min-h-11" onClick={() => onOffer(item)}>
@@ -959,16 +968,18 @@ const EmptyState: React.FC<{ title: string; detail: string; action: string; onAc
   </div>
 );
 
-const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
-  <div className="fixed inset-0 z-50 grid place-items-end sm:place-items-center bg-[#10243a]/40 p-0 sm:p-4">
-    <div className="w-full sm:max-w-lg bg-white rounded-t-[18px] sm:rounded-[18px] p-5 shadow-[0_12px_34px_rgba(16,36,58,0.16)] max-h-[90dvh] overflow-y-auto">
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <h2 className="m-0 text-base font-extrabold text-[#10243a]">{title}</h2>
-        <button type="button" className="btn-ghost min-h-11" onClick={onClose}>
-          Close
-        </button>
+const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) =>
+  createPortal(
+    <div className="fixed inset-0 z-[100] grid place-items-end sm:place-items-center bg-[#10243a]/40 p-0 sm:p-4">
+      <div className="w-full sm:max-w-lg bg-white rounded-t-[18px] sm:rounded-[18px] p-5 shadow-[0_12px_34px_rgba(16,36,58,0.16)] max-h-[90dvh] overflow-y-auto">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 className="m-0 text-base font-extrabold text-[#10243a]">{title}</h2>
+          <button type="button" className="btn-ghost min-h-11" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        {children}
       </div>
-      {children}
-    </div>
-  </div>
-);
+    </div>,
+    document.body
+  );

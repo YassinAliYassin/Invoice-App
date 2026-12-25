@@ -198,12 +198,23 @@ export function prefillLineDescription(prefill: DocumentPrefill): string {
   return prefill.title || prefill.description;
 }
 
+export function formatCardMoneyNote(note: string | undefined, currency: string | undefined): string {
+  const trimmedNote = (note || '').trim();
+  const code = (currency || '').trim().toUpperCase();
+  if (!trimmedNote) return code;
+  if (!code) return trimmedNote;
+  if (trimmedNote.toUpperCase().includes(code)) return trimmedNote;
+  return `${trimmedNote} · ${code}`;
+}
+
 export function prefillNotes(prefill: DocumentPrefill, matchedClient: boolean): string {
-  const parts = [`From Services: ${prefill.title}`.trim()];
+  const title = prefill.title.trim();
+  const lead = title ? `From Services: ${title}` : 'From Services';
+  const punctuated = /[.!?]$/.test(lead) ? lead : `${lead}.`;
   if (!matchedClient && prefill.counterpartyName) {
-    parts.push(`Suggested customer: ${prefill.counterpartyName}. Add them under Customers if needed.`);
+    return `${punctuated} Suggested customer: ${prefill.counterpartyName}. Add them under Customers if needed.`;
   }
-  return parts.filter(Boolean).join(' ');
+  return punctuated;
 }
 
 async function readApi<T>(response: Response): Promise<T> {

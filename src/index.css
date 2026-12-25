@@ -381,6 +381,11 @@ body {
   @apply w-full rounded-[9px] border border-[#e7edf1] bg-white px-3 py-2.5 text-sm text-[#172b3d] outline-none transition-all placeholder:text-[#98a6b0] hover:border-[#c5d4de] focus:border-[#16a477] focus:ring-4 focus:ring-[#16a477]/10;
 }
 
+/* .input-modern sets px-3, which wins over a lone pl-* utility of equal specificity. */
+.input-modern.services-search {
+  padding-left: 2.5rem;
+}
+
 .badge {
   @apply inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider;
 }
