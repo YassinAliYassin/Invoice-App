@@ -50,6 +50,9 @@ describe('static shell files', () => {
     expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/');
     expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/terms');
     expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/privacy');
+    expect(read('public/sitemap.xml')).toContain('https://ziminvoice.com/services');
+    expect(read('public/terms.html')).toContain('does not vet providers');
+    expect(read('public/privacy.html')).toContain('shown only to signed-in users');
     expect(read('public/.well-known/security.txt')).toContain('mailto:info@ziminvoice.com');
     expect(read('public/privacy.html')).toContain('ziminvoice.com');
     expect(read('public/terms.html')).toContain('ziminvoice.com');

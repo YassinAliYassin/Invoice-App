@@ -12,4 +12,8 @@
     <loc>https://ziminvoice.com/privacy</loc>
     <changefreq>yearly</changefreq>
   </url>
+  <url>
+    <loc>https://ziminvoice.com/services</loc>
+    <changefreq>daily</changefreq>
+  </url>
 </urlset>

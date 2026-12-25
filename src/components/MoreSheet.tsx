@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowDownRight,
+  Briefcase,
   Building2,
   FileCheck,
   Landmark,
@@ -20,6 +21,7 @@ const ITEMS: {
   icon: LucideIcon;
   settingsView?: SettingsView;
 }[] = [
+  { tab: 'services', label: 'Services', detail: 'Find a guy, or post a job', icon: Briefcase },
   { tab: 'quotations', label: 'Quotations', detail: 'Price a job before they agree', icon: FileCheck },
   { tab: 'expenses', label: 'Expenses', detail: 'Record a business cost', icon: ArrowDownRight },
   { tab: 'statements', label: 'Statements', detail: 'See what a customer still owes', icon: Landmark },

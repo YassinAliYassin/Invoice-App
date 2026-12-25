@@ -10,6 +10,7 @@ const TABS: AppTab[] = [
   'reports',
   'clients',
   'expenses',
+  'services',
   'settings',
 ];
 

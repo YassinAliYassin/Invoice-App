@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
+import { useNav } from '../context/NavContext';
+import { matchClientIdByName, prefillLineDescription, prefillNotes } from '../utils/services';
 import { Quotation, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -49,6 +51,7 @@ export const QuotationModule: React.FC = () => {
     convertQuoteToInvoice,
     settings,
   } = useBusiness();
+  const { pendingDocument, clearPendingDocument } = useNav();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<
@@ -178,6 +181,27 @@ export const QuotationModule: React.FC = () => {
     resetForm();
     setShowAddForm(true);
   };
+
+  useEffect(() => {
+    if (!pendingDocument || pendingDocument.kind !== 'quote') return;
+    if (showAddForm) return;
+    resetForm();
+    const matchedId = matchClientIdByName(clients, pendingDocument.counterpartyName);
+    setClientId(matchedId);
+    setCurrency((pendingDocument.currency as CurrencyCode) || 'USD');
+    setNotes(prefillNotes(pendingDocument, Boolean(matchedId)));
+    setLineItems([
+      {
+        id: '1',
+        description: prefillLineDescription(pendingDocument),
+        quantity: 1,
+        price: pendingDocument.amount ?? 0,
+        taxRate: rateOr(settings.defaultTaxRate, 15),
+      },
+    ]);
+    setShowAddForm(true);
+    clearPendingDocument();
+  }, [pendingDocument, showAddForm, clients, settings.defaultTaxRate, clearPendingDocument]);
 
   const openEdit = (q: Quotation) => {
     if (q.status === 'accepted' || q.status === 'declined') {

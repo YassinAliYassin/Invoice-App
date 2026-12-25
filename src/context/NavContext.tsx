@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import type { DocumentPrefill } from '../utils/services';
 
 export type AppTab =
   | 'analytics'
@@ -10,6 +11,7 @@ export type AppTab =
   | 'reports'
   | 'clients'
   | 'expenses'
+  | 'services'
   | 'settings';
 
 export type NavIntent = 'new-invoice' | 'new-client' | 'new-expense' | null;
@@ -33,6 +35,9 @@ interface NavContextType {
   selectedInvoiceId: string | null;
   openInvoice: (id: string) => void;
   clearSelectedInvoice: () => void;
+  pendingDocument: DocumentPrefill | null;
+  openDocumentPrefill: (prefill: DocumentPrefill) => void;
+  clearPendingDocument: () => void;
 }
 
 const NavContext = createContext<NavContextType | undefined>(undefined);
@@ -44,6 +49,7 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [settingsView, setSettingsView] = useState<SettingsView>('preferences');
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [pendingDocument, setPendingDocument] = useState<DocumentPrefill | null>(null);
 
   const goTo = useCallback((tab: AppTab, next?: Exclude<NavIntent, null>) => {
     setActiveTab(tab);
@@ -57,8 +63,15 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOpenQuickCreate(false);
   }, []);
 
+  const openDocumentPrefill = useCallback((prefill: DocumentPrefill) => {
+    setPendingDocument(prefill);
+    setActiveTab(prefill.kind === 'quote' ? 'quotations' : 'invoices');
+    setOpenQuickCreate(false);
+  }, []);
+
   const clearSelectedInvoice = useCallback(() => setSelectedInvoiceId(null), []);
   const clearIntent = useCallback(() => setIntent(null), []);
+  const clearPendingDocument = useCallback(() => setPendingDocument(null), []);
 
   return (
     <NavContext.Provider
@@ -77,6 +90,9 @@ export const NavProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         selectedInvoiceId,
         openInvoice,
         clearSelectedInvoice,
+        pendingDocument,
+        openDocumentPrefill,
+        clearPendingDocument,
       }}
     >
       {children}

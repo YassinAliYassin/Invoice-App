@@ -1,6 +1,6 @@
 import { hashSecret, SESSION_TTL_MS } from '../../src/utils/otp';
 import { hashPasswordRecord, passwordMatches, passwordProblem } from '../../src/utils/password';
-import { json, sessionCookie, type AccountEnv, type D1Database } from './http';
+import { json, readCookie, sessionCookie, type AccountEnv, type D1Database } from './http';
 
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const MAX_LOGIN_FAILURES = 8;
@@ -141,4 +141,42 @@ export async function savePassword(
 export async function checkPassword(password: string, stored: string | null): Promise<boolean> {
   if (!stored) return false;
   return passwordMatches(password, stored);
+}
+
+export interface SessionAccount {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+/** Resolve the signed-in account from the session cookie. Returns null when signed out. */
+export async function readSessionUser(
+  request: Request,
+  env: AccountEnv
+): Promise<SessionAccount | null> {
+  if (!env.DB || !env.AUTH_CODE_PEPPER) return null;
+  const token = readCookie(request, 'ziminvoice_session');
+  if (!token) return null;
+  const tokenHash = await hashSecret(env.AUTH_CODE_PEPPER, token);
+  let row: (SessionAccount & { expires_at: number }) | null = null;
+  try {
+    row = await env.DB.prepare(
+      `SELECT users.id, users.email, users.display_name, sessions.expires_at
+       FROM sessions JOIN users ON users.id = sessions.user_id
+       WHERE sessions.token_hash = ?`
+    )
+      .bind(tokenHash)
+      .first<SessionAccount & { expires_at: number }>();
+  } catch (error) {
+    if (!missingPasswordColumn(error)) throw error;
+    row = await env.DB.prepare(
+      `SELECT users.id, users.email, users.display_name, sessions.expires_at
+       FROM sessions JOIN users ON users.id = sessions.user_id
+       WHERE sessions.token_hash = ?`
+    )
+      .bind(tokenHash)
+      .first<SessionAccount & { expires_at: number }>();
+  }
+  if (!row || row.expires_at < Date.now()) return null;
+  return { id: row.id, email: row.email, display_name: row.display_name };
 }
