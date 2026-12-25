@@ -9,6 +9,7 @@ const PRIMARY: { id: AppTab; label: string; icon: LucideIcon }[] = [
 ];
 
 const MORE_TABS: AppTab[] = [
+  'services',
   'quotations',
   'expenses',
   'statements',

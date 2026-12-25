@@ -11,6 +11,7 @@ describe('readLaunchRequest', () => {
 
   it('opens a named tab', () => {
     expect(readLaunchRequest('?tab=clients')).toEqual({ tab: 'clients', intent: null });
+    expect(readLaunchRequest('?tab=services')).toEqual({ tab: 'services', intent: null });
   });
 
   it('ignores unknown values', () => {

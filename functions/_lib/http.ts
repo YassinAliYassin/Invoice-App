@@ -66,3 +66,14 @@ export function googleOauthCookie(payload: string, maxAge = 600, request?: Reque
 export function clearGoogleOauthCookie(request?: Request): string {
   return `ziminvoice_google_oauth=; ${cookieFlags(request, '/api/auth/google')}; Max-Age=0`;
 }
+
+/** SameSite=Lax cookies already block most cross-site POSTs. Reject a mismatched Origin when the browser sent one. */
+export function mutationOriginAllowed(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}

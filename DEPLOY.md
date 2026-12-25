@@ -45,13 +45,15 @@ No env vars are required for a working public site. Without the account service 
 This is optional until the database and secrets exist. The site keeps working offline without them. Do not commit real ids or keys.
 
 1. Create a D1 database named `ziminvoice` in the Cloudflare dashboard (or `npx wrangler d1 create ziminvoice`). Copy its id into `database_id` in `wrangler.toml`, replacing the placeholder `00000000-0000-0000-0000-000000000000`.
-2. Apply the migrations (`migrations/0001_accounts.sql`, `migrations/0002_oauth_identities.sql`, and `migrations/0003_password_accounts.sql`):
+2. Apply the migrations (`migrations/0001_accounts.sql`, `migrations/0002_oauth_identities.sql`, `migrations/0003_password_accounts.sql`, and `migrations/0004_services.sql`):
 
 ```bash
 npx wrangler d1 migrations apply ziminvoice --remote
 ```
 
 `0002_oauth_identities.sql` adds the `oauth_identities` table mapping `(provider, provider_user_id)` to `users.id` so Google accounts stay linked even if a Google email changes. If a deploy goes live before `0002_oauth_identities.sql` is applied, the Google callback still falls back cleanly to linking by verified lowercase email in `users`.
+
+`0004_services.sql` adds the Services board tables (`service_listings`, `service_requests`, `service_offers`, and `service_reports`). Apply it to production D1 before using Services live. Until those tables exist, `/api/services/*` returns `503` and the rest of ZimInvoice keeps working.
 
 3. Set these Pages secrets (Production and Preview). None of them belong in git:
 

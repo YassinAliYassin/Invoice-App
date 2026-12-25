@@ -596,6 +596,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               available when you come back, including on another device.
             </p>
             <p className="mt-3 text-[11px] text-center text-[#5c6875] leading-relaxed">
+              <a href="/services" className="font-semibold text-[#0e805d] hover:text-[#087653]">
+                Browse Services
+              </a>
+              <span aria-hidden="true"> · </span>
               <a href="/terms" className="font-semibold text-[#0e805d] hover:text-[#087653]">
                 Terms
               </a>

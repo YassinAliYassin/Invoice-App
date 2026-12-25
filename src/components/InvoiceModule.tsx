@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useUnsavedDraft } from '../utils/unsaved-draft';
 import { useBusiness } from '../context/BusinessContext';
 import { useNav } from '../context/NavContext';
+import { matchClientIdByName, prefillLineDescription, prefillNotes } from '../utils/services';
 import { Invoice, InvoiceItem, CurrencyCode } from '../types';
 import { minorUnits } from '../utils/currencies';
 import { CurrencyPicker } from './ui/CurrencyPicker';
@@ -50,7 +51,7 @@ export const InvoiceModule: React.FC = () => {
     payments,
     settings
   } = useBusiness();
-  const { intent, clearIntent, selectedInvoiceId, clearSelectedInvoice } = useNav();
+  const { intent, clearIntent, selectedInvoiceId, clearSelectedInvoice, pendingDocument, clearPendingDocument } = useNav();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'draft' | 'sent' | 'paid' | 'overdue'>('all');
@@ -220,6 +221,28 @@ export const InvoiceModule: React.FC = () => {
     openCreate();
     clearIntent();
   }, [intent, clearIntent]);
+
+  useEffect(() => {
+    if (!pendingDocument || pendingDocument.kind !== 'invoice') return;
+    if (showAddForm) return;
+    resetForm();
+    const matchedId = matchClientIdByName(clients, pendingDocument.counterpartyName);
+    setClientId(matchedId);
+    setCurrency((pendingDocument.currency as CurrencyCode) || 'USD');
+    setNotes(prefillNotes(pendingDocument, Boolean(matchedId)));
+    setLineItems([
+      {
+        id: '1',
+        description: prefillLineDescription(pendingDocument),
+        quantity: 1,
+        price: pendingDocument.amount ?? 0,
+        taxRate: rateOr(settings.defaultTaxRate, 15),
+        discountPercent: 0,
+      },
+    ]);
+    setShowAddForm(true);
+    clearPendingDocument();
+  }, [pendingDocument, showAddForm, clients, settings.defaultTaxRate, clearPendingDocument]);
 
   useEffect(() => {
     if (!selectedInvoiceId) return;

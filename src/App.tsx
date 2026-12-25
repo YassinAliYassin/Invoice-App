@@ -7,6 +7,7 @@ import { MobileTabBar } from './components/MobileTabBar';
 import { MoreSheet } from './components/MoreSheet';
 import { InstallBanner } from './components/InstallBanner';
 import { readLaunchRequest } from './utils/launch';
+import { isServicesPath, type DocumentPrefill } from './utils/services';
 import { getSyncStatus, pushSignedInBooks, subscribeSyncStatus } from './utils/account-sync';
 import {
   LayoutGrid,
@@ -23,6 +24,7 @@ import {
   Wallet,
   ArrowDownRight,
   Building2,
+  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -56,6 +58,9 @@ const ExpensesModule = lazy(() =>
 const SettingsModule = lazy(() =>
   import('./components/SettingsModule').then((mod) => ({ default: mod.SettingsModule }))
 );
+const ServicesModule = lazy(() =>
+  import('./components/ServicesModule').then((mod) => ({ default: mod.ServicesModule }))
+);
 
 const LoadingScreen: React.FC = () => (
   <div className="safe-page w-full flex flex-col items-center justify-center bg-[#f4f7f8] gap-4">
@@ -80,6 +85,7 @@ const navigationItems: {
   { id: 'invoices', label: 'Invoices', icon: FileSpreadsheet, group: 'Workspace' },
   { id: 'quotations', label: 'Quotations', icon: FileCheck, group: 'Workspace' },
   { id: 'clients', label: 'Customers', icon: Users, group: 'Workspace' },
+  { id: 'services', label: 'Services', icon: Briefcase, group: 'Workspace' },
   { id: 'expenses', label: 'Expenses', icon: ArrowDownRight, group: 'Workspace' },
   { id: 'statements', label: 'Statements', icon: Landmark, group: 'Workspace' },
   { id: 'inventory', label: 'Catalogue', icon: Package, group: 'Workspace' },
@@ -125,6 +131,7 @@ const AppShell: React.FC = () => {
     setPeriod,
     settingsView,
     setSettingsView,
+    openDocumentPrefill,
   } = useNav();
   const { user, loading, logOutProcess, isSyncing, usingLocalAuth, errorLog, clearError } = useBusiness();
   const todayLabel = new Date().toLocaleDateString('en-GB', {
@@ -155,29 +162,91 @@ const AppShell: React.FC = () => {
 
   useEffect(() => {
     if (!user || loading) return;
+    if (isServicesPath(window.location.pathname)) goTo('services');
     const launch = readLaunchRequest(window.location.search);
-    if (!launch) return;
-    if (launch.tab) goTo(launch.tab, launch.intent ?? undefined);
-    window.history.replaceState(null, '', window.location.pathname);
-  }, [goTo, loading, user]);
+    if (launch?.tab) goTo(launch.tab, launch.intent ?? undefined);
+    if (launch) window.history.replaceState(null, '', window.location.pathname);
+    const stored = window.sessionStorage.getItem('ziminvoice_service_prefill');
+    if (stored) {
+      window.sessionStorage.removeItem('ziminvoice_service_prefill');
+      try {
+        openDocumentPrefill(JSON.parse(stored) as DocumentPrefill);
+      } catch {
+        /* ignore a damaged prefill */
+      }
+    }
+  }, [goTo, loading, openDocumentPrefill, user]);
 
   useEffect(() => {
     if (syncStatus.state === 'error') setSyncBannerDismissed(false);
   }, [syncStatus.state, syncStatus.error]);
 
+  const [publicSignIn, setPublicSignIn] = useState(false);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (!user) return;
+      if (isServicesPath(window.location.pathname)) setActiveTab('services');
+      else if (activeTab === 'services') setActiveTab('analytics');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [activeTab, setActiveTab, user]);
+
+  useEffect(() => {
+    if (!user || loading) return;
+    const next = activeTab === 'services' ? '/services' : '/';
+    if (window.location.pathname === '/' || isServicesPath(window.location.pathname)) {
+      if (window.location.pathname !== next) window.history.replaceState(null, '', next);
+    }
+  }, [activeTab, loading, user]);
+
   if (loading && !user) return <LoadingScreen />;
-  if (!user) return <AuthPage />;
+  if (!user && isServicesPath(window.location.pathname) && !publicSignIn) {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <ServicesModule
+          signedIn={false}
+          publicPage
+          onRequireSignIn={() => setPublicSignIn(true)}
+          onOpenApp={() => setPublicSignIn(true)}
+        />
+      </Suspense>
+    );
+  }
+  if (!user) {
+    return (
+      <div>
+        {isServicesPath(window.location.pathname) && (
+          <div className="bg-[#10243a] text-white text-xs px-4 py-3 flex justify-between gap-3">
+            <span>Sign in to post, reply, report, or view contact details.</span>
+            <a href="/services" className="text-[#70dfba] font-bold no-underline">
+              Back to Services
+            </a>
+          </div>
+        )}
+        <AuthPage />
+      </div>
+    );
+  }
   if (loading) return <LoadingScreen />;
+
+  const syncPath = (tab: AppTab) => {
+    const next = tab === 'services' ? '/services' : '/';
+    if (window.location.pathname !== next) window.history.pushState(null, '', next);
+  };
 
   const openNav = (item: (typeof navigationItems)[number]) => {
     if (item.settingsView) setSettingsView(item.settingsView);
     setActiveTab(item.id);
+    syncPath(item.id);
     setMoreOpen(false);
     setAccountOpen(false);
   };
 
   const openTab = (tab: AppTab) => {
     setActiveTab(tab);
+    syncPath(tab);
     setMoreOpen(false);
     setAccountOpen(false);
   };
@@ -204,6 +273,13 @@ const AppShell: React.FC = () => {
         return <ExpensesModule />;
       case 'settings':
         return <SettingsModule />;
+      case 'services':
+        return (
+          <ServicesModule
+            signedIn
+            onRequireSignIn={() => undefined}
+          />
+        );
       default:
         return <AnalyticsModule />;
     }
@@ -417,6 +493,8 @@ const AppShell: React.FC = () => {
         onSelect={(tab, view) => {
           if (view) setSettingsView(view);
           setActiveTab(tab);
+          const next = tab === 'services' ? '/services' : '/';
+          if (window.location.pathname !== next) window.history.pushState(null, '', next);
           setMoreOpen(false);
           setAccountOpen(false);
         }}
